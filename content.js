@@ -20,7 +20,7 @@
   // ---------------------------------------------------------------- 설정
   const DEF = { preview: 'hover', lines: 3, auto: true, sec: 10, dark: false, size: 'm', accent: '#5b6cff', skin: 'soft', sync: false,
                 body: true, write: true, cmtColor: true, newMark: true, page: false, wide: false, heat: true, intro: false, noad: false, app: true, rail: true, peek: true,
-                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10 };
+                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true };
   const SKIN_AC = { soft: '#5b6cff', dc: '#3b4890', talk: '#fee500', win: '#000080' }; // 모양을 바꾸면 그 모양의 기본 색으로
   const S = { ...DEF };
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
@@ -53,9 +53,9 @@
   const queue = [];
   let pumping = false, lastReq = 0, pausedUntil = 0;
 
-  async function fetchComments(no) {
+  async function fetchComments(no, page) {
     const body = new URLSearchParams({
-      id: GALL, no, cmt_id: GALL, cmt_no: no, e_s_n_o: token, comment_page: 1,
+      id: GALL, no, cmt_id: GALL, cmt_no: no, e_s_n_o: token, comment_page: page || 1,
       sort: '', prevCnt: '', board_type: '', _GALLTYPE_: GTYPE,
     });
     const r = await fetch(location.origin + '/board/comment/', {
@@ -70,7 +70,8 @@
       && !String(c.memo || '').includes('comment_dory')
       && (c.is_delete == null || String(c.is_delete) === '0')
       && c.del_yn !== 'Y');
-    return { list, total: +j.total_cnt || list.length };
+    const pages = Math.max(1, ...[...String(j.pagination || '').matchAll(/viewComments\((\d+)/g)].map((m) => +m[1])); // 댓글이 여러 쪽일 때 디시가 주는 쪽 번호 줄에서 마지막 쪽
+    return { list, total: +j.total_cnt || list.length, pages };
   }
 
   async function pump() {
@@ -140,6 +141,36 @@
       fit();
     });
   }
+  const ytState = new WeakMap(); // 유튜브 칸 -> 재생 상태 (1 재생 중 · 3 불러오는 중 · 0 끝 · 2 멈춤)
+  const ytMuted = new WeakMap(); // 유튜브 칸 -> 소리를 꺼 둔 상태인지
+  function ytWatch(f) { // 유튜브 플레이어에게 재생 상태를 알려 달라고 말을 걺 (대답이 올 때까지 몇 번)
+    let tries = 0;
+    const ask = () => {
+      if (!f.isConnected || ytState.has(f) || tries++ > 8) return;
+      try {
+        f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }), '*');
+      } catch (e) { /* 아직 안 떴으면 다음에 */ }
+      setTimeout(ask, 700);
+    };
+    f.addEventListener('load', () => { tries = 0; ask(); });
+  }
+  addEventListener('message', (e) => { // 유튜브 플레이어가 보내는 상태만 받음
+    if (e.origin !== 'https://www.youtube.com' && e.origin !== 'https://www.youtube-nocookie.com') return;
+    let d = e.data, frames = [];
+    try { if (typeof d === 'string') d = JSON.parse(d); } catch (err) { return; }
+    if (!d || typeof d !== 'object') return;
+    const info = d.info && typeof d.info === 'object' ? d.info : null;
+    const st = d.event === 'onStateChange' ? d.info : (info ? info.playerState : undefined);
+    const muted = info && typeof info.muted === 'boolean' ? info.muted : null;
+    if (typeof st !== 'number' && muted === null) return;
+    try { frames = root.querySelectorAll('iframe.dcp-vid'); } catch (err) { return; }
+    for (const f of frames) {
+      if (f.contentWindow !== e.source) continue;
+      if (typeof st === 'number') ytState.set(f, st);
+      if (muted !== null) ytMuted.set(f, muted);
+    }
+  });
   function makeVid(u, play, w, h) { // 영상 칸 (주소 확인은 부르는 쪽에서) · play = 유튜브를 소리 없이 바로 재생 · w,h = 글에 있던 원래 크기
     const f = el('iframe', 'dcp-vid');
     f.setAttribute('scrolling', 'no');                         // 칸 안에 스크롤 막대가 생기지 않게
@@ -150,7 +181,8 @@
     f.allowFullscreen = true;
     f.referrerPolicy = 'strict-origin-when-cross-origin';
     let src = httpsOf(u);
-    if (play && /youtube/i.test(src) && !/[?&]autoplay=/.test(src)) src += (src.includes('?') ? '&' : '?') + 'autoplay=1&mute=1';
+    if (play && /youtube/i.test(src) && !/[?&]autoplay=/.test(src)) { src += (src.includes('?') ? '&' : '?') + 'autoplay=1&mute=1'; f.dataset.auto = '1'; } // 소리 없이 저절로 틂
+    if (/youtube/i.test(src)) { if (!/[?&]enablejsapi=/.test(src)) src += (src.includes('?') ? '&' : '?') + 'enablejsapi=1'; ytWatch(f); } // 재생 상태를 알 수 있게
     f.src = src;
     return f;
   }
@@ -279,6 +311,9 @@
     bodyInto(box, src);
     box.dataset.up = (doc.querySelector('.up_num')?.textContent || '').trim();
     box.dataset.down = (doc.querySelector('.down_num')?.textContent || '').trim();
+    const tools = [...doc.querySelectorAll('.view_bottom_btnbox button, .view_bottom_btnbox a')].map((b) => b.textContent.replace(/\s+/g, ''));
+    if (tools.includes('수정')) box.dataset.mod = '1'; // 디시가 보여 줄 때만 (내 글이거나 비밀번호로 쓴 글)
+    if (tools.includes('삭제')) box.dataset.del = '1';
     return box;
   }
 
@@ -878,13 +913,22 @@
     fr.addEventListener('load', () => {
       let doc = null;
       try { doc = fr.contentDocument; } catch (e) { doc = null; }
-      const target = doc && (opt.pick ? doc.querySelector(opt.pick) : (doc.querySelector('.view_comment .cmt_write_box') || doc.querySelector('.cmt_write_box')));
-      if (!target) {
-        msg.textContent = opt.fail || '이 글의 댓글 쓰기 칸을 불러오지 못했어요. 글을 열어서 써 주세요.';
-        msg.hidden = false;
-        fr.style.height = '0px';
+      const find = () => (opt.prepare ? opt.prepare(doc) : (opt.pick ? doc.querySelector(opt.pick) : (doc.querySelector('.view_comment .cmt_write_box') || doc.querySelector('.cmt_write_box'))));
+      const fail = () => { msg.textContent = opt.fail || '이 글의 댓글 쓰기 칸을 불러오지 못했어요. 글을 열어서 써 주세요.'; msg.hidden = false; fr.style.height = '0px'; };
+      let target = null, tries = 0;
+      try { target = doc ? find() : null; } catch (e) { target = null; }
+      if (!target && doc && opt.prepare) { // 댓글 목록처럼 화면이 뜬 뒤에 늦게 들어오는 것은 조금 기다림 (6초까지)
+        const again = () => {
+          if (!fr.isConnected) return;
+          try { target = find(); } catch (e) { target = null; }
+          if (target) ready(); else if (++tries > 24) fail(); else setTimeout(again, 250);
+        };
+        setTimeout(again, 250);
         return;
       }
+      if (!target) { fail(); return; }
+      ready();
+      function ready() {
       const st = doc.createElement('style');
       st.textContent = CROP_CSS + (opt.css || '');
       doc.head.append(st);
@@ -897,7 +941,7 @@
       let lastH = -1;
       const fit = () => {
         let h = target.getBoundingClientRect().height;
-        for (const id of ['#div_con', '#div_txtcon']) { // 디시콘 · 글자콘 창이 열리면 그 아래 끝까지 칸을 늘림
+        for (const id of ['#div_con', '#div_txtcon', '#cmt_delpw_box']) { // 디시콘 · 글자콘 창이 열리면 그 아래 끝까지 칸을 늘림
           const pop = doc.querySelector(id);
           if (pop && win.getComputedStyle(pop).display !== 'none') h = Math.max(h, pop.getBoundingClientRect().bottom + 10);
         }
@@ -913,8 +957,16 @@
       ro.observe(target);
       new win.MutationObserver(later).observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
       fit();
-      if (opt.focus) { const ta = target.querySelector('textarea'); if (ta) ta.focus(); }
+      if (typeof opt.focus === 'function' ? opt.focus() : opt.focus) { const ta = target.querySelector('textarea'); if (ta) ta.focus(); }
       if (opt.onReady) opt.onReady(doc, target);
+      if (opt.doneWhenGone && onPosted) { // 답글 칸 · 수정 칸처럼 일을 마치면 디시가 그 칸을 없애는 것 → 없어지면 끝난 것으로 봄
+        let fired = false;
+        new win.MutationObserver(() => {
+          if (fired || target.isConnected || !fr.isConnected) return;
+          fired = true;
+          setTimeout(() => { if (fr.isConnected) onPosted(); }, 300);
+        }).observe(doc.body, { subtree: true, childList: true });
+      }
       // 댓글이 등록되면 디시가 자기 댓글 목록을 바꿈 → 댓글 개수가 달라졌을 때 알려 줌
       // (글 화면이 처음 댓글을 불러올 때도 한 번 불릴 수 있는데, 목록을 한 번 더 받을 뿐이라 그대로 둠 — 기다렸다 붙이면 빨리 단 댓글을 놓침)
       const dcList = doc.querySelector('.comment_box') || doc.querySelector('ul.cmt_list');
@@ -926,9 +978,10 @@
           t = setTimeout(() => { const n = count(); if (n !== last && fr.isConnected) { last = n; onPosted(); } }, 500);
         }).observe(dcList, { subtree: true, childList: true });
       }
+      } // ready
     });
     fr.src = href;
-    return { msg, fr };
+    return { msg, fr, focus: () => { try { fr.contentDocument.querySelector('.dcp-keep textarea')?.focus(); } catch (e) { /* 아직 안 떴으면 넘어감 */ } } };
   }
 
   function openWriter(row) {
@@ -1268,8 +1321,14 @@
     .app .fbar.on .fbtn { background: var(--a); color: #fff; }
     .app .fbar .ftag { height: 26px; padding: 0 9px; border-radius: 13px; background: var(--p1b); color: var(--p1f); font-size: 12.5px; font-weight: 700; line-height: 26px; }
     .app .fbar .fcnt { font-size: 12px; color: var(--d); }
-    .app .fbar .fclr { margin-left: auto; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--s); font-size: 12.5px; font-weight: 700; }
+    .app .fbar .fclr { height: 26px; padding: 0 9px; border-radius: 13px; color: var(--s); font-size: 12.5px; font-weight: 700; }
     .app .fbar .fclr:hover { background: var(--b3); color: var(--f0); }
+    .app .fbar .fol2 { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 700; }
+    .app .fbar .fol2 i { width: 7px; height: 7px; border-radius: 50%; background: var(--d); }
+    .app .fbar .fol2:hover { color: var(--f0); }
+    .app .fbar .fol2.on { background: rgba(35, 165, 90, .18); color: #43d383; }
+    .app .fbar .fol2.on i { background: #23a55a; }
+    .app.light .fbar .fol2.on { color: #17804a; }
     .app .fpop { position: absolute; left: 12px; right: 12px; top: 32px; z-index: 3; padding: 12px 12px 10px; border-radius: 12px; background: var(--b0); box-shadow: 0 16px 40px rgba(0, 0, 0, .45), 0 0 0 1px var(--ln); }
     .app .fpop h6 { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--d); }
     .app .fpop .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -1308,6 +1367,7 @@
     .app .r.fresh::before { content: ""; position: absolute; left: -8px; top: 50%; width: 4px; height: 10px; margin-top: -5px; border-radius: 0 4px 4px 0; background: var(--f0); }
     .app .r .m { grid-column: 1; margin-top: 3px; font-size: 12.5px; color: var(--d); }
     .app .r .m b { font-weight: 600; color: var(--s); }
+    .app img.nk { width: 12px; height: 11px; margin-left: 3px; vertical-align: -1px; border-radius: 0; }
     .app .r .m .tg { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 5px; background: var(--b3); color: var(--s); font-size: 11.5px; font-weight: 700; line-height: 17px; vertical-align: 1px; }
     .app .r .m .tg.sp { background: var(--p1b); color: var(--p1f); }
     .app .r .rec { grid-row: 1 / 3; grid-column: 2; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--ln); color: var(--s); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
@@ -1335,6 +1395,7 @@
     .app .compose .bar :is(a, button):hover { color: var(--f0); }
     .app .compose .dcp-in-msg { padding: 30px; text-align: center; color: var(--d); }
     .app .compose .dcp-in-msg[hidden] { display: none; }
+    .app .compose .bar .thm[hidden] { display: none; }
     .app .compose iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
     .app .rail { grid-column: 1; grid-row: 1; }
     .app .list { grid-column: 2; grid-row: 1; }
@@ -1395,6 +1456,7 @@
     @container dcpstage (max-width: 900px) { .app .sbar button:not(.go) > span:not(.ic) { display: none; } .app .sbar button:not(.go) { padding: 0 10px; } }
     .app .rh .top .fw { flex: none; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--p1b); color: var(--p1f); font-size: 12px; font-weight: 700; }
     .app .rh .top .fw[hidden] { display: none; }
+    .app .rh .top .fw.off { background: var(--b3); color: var(--s); }
     .app .screen { flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; container-type: size; background: #000; }
     .app .screen .vid { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
     .app .screen .vid :is(iframe, video) { display: block; width: 100%; height: 100%; border: 0; background: #000; }
@@ -1428,6 +1490,43 @@
     .app .rh .top .x :is(a, button) { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--s); }
     .app .rh .top .x :is(a, button):hover { background: var(--b4); color: var(--f0); }
     .app .rh .top .x .ic { width: 17px; height: 17px; }
+    .app .rh .top > span.ell { min-width: 0; flex: 0 1 auto; }
+    .app .rh .top .x .tx { width: auto; padding: 0 9px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+    .app .rh .top .x .tx[hidden] { display: none; }
+    .app .cm .n .cact { margin-left: auto; display: flex; gap: 2px; }
+    .app .cm .n .cact button { height: 22px; padding: 0 7px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--d); }
+    .app .cm .n .cact button:hover { background: var(--b3); color: var(--f0); }
+    .app .cfr { margin: 2px 0 8px 46px; }
+    .app .cfr .dcp-in-msg { padding: 8px 2px; color: var(--d); font-size: 13px; }
+    .app .cfr .dcp-in-msg[hidden] { display: none; }
+    .app .cfr iframe { display: block; width: 100%; border: 0; border-radius: 10px; background: var(--b2); }
+    .app .cfr .cask { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--b1); font-size: 13.5px; color: var(--f2); }
+    .app .cfr .cask button { height: 28px; padding: 0 12px; border-radius: 8px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 700; }
+    .app .cfr .cask .yes { margin-left: auto; background: var(--hot); color: #fff; }
+    .app .alarms { position: absolute; left: calc(var(--rail, 236px) + 12px); bottom: 14px; z-index: 4; display: flex; flex-direction: column; gap: 8px; width: min(400px, 80vw); }
+    .app.live .alarms { left: 14px; }
+    .app.live.lside .alarms { left: auto; right: 14px; }
+    .app .alm { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border-radius: 12px; background: var(--b0); box-shadow: 0 12px 32px rgba(0, 0, 0, .45), 0 0 0 1px var(--ln); animation: dcp-in .25s ease-out; }
+    .app .alm > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--a); }
+    .app .alm .tx { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--f1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+    .app .alm .go { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--a); color: #fff; font-size: 12.5px; font-weight: 700; }
+    .app .alm .x { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--d); }
+    .app .alm .x:hover { background: var(--b3); color: var(--f0); }
+    .app .alm .x .ic { width: 14px; height: 14px; }
+    .app .srch .st { flex: none; height: 26px; margin-right: -5px; padding: 0 2px; border: 0; outline: 0; border-radius: 6px; background: var(--b3); color: var(--s); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .app .srch .st option, .app .pager .ln option { background: var(--b0); color: var(--f1); }
+    .app .pager { flex-wrap: wrap; row-gap: 6px; }
+    .app .pager a { min-width: 30px; padding: 0 9px; text-align: center; }
+    .app .pager span.on { min-width: 30px; padding: 0 9px; border-radius: 8px; background: var(--a); color: #fff; text-align: center; }
+    .app .pager .ln { height: 30px; padding: 0 6px; border: 0; outline: 0; border-radius: 8px; background: var(--b3); color: var(--s); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+    .app .who { cursor: pointer; }
+    .app .who:hover { text-decoration: underline; }
+    .app .umenu { position: absolute; z-index: 6; width: 200px; padding: 6px; border-radius: 10px; background: var(--b0); box-shadow: 0 14px 36px rgba(0, 0, 0, .5), 0 0 0 1px var(--ln); }
+    .app .umenu b { display: block; padding: 6px 10px 8px; font-size: 13px; font-weight: 800; color: var(--f1); }
+    .app .umenu a { display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 6px; color: var(--s); font-size: 13px; font-weight: 600; }
+    .app .umenu a:hover { background: var(--b3); color: var(--f0); }
+    .app .cmore { display: block; width: 100%; height: 36px; margin: 8px 0 4px; border-radius: 8px; background: var(--b1); color: var(--s); font-size: 13px; font-weight: 700; }
+    .app .cmore:hover { color: var(--f0); }
     .app .rh h2 { margin: 8px 0 0; font-size: 24px; font-weight: 800; letter-spacing: -.035em; line-height: 1.3; word-break: break-all; }
     .app .rh .by { margin-top: 8px; font-size: 13px; color: var(--d); }
     .app .rh .by b { color: var(--s); font-weight: 600; }
@@ -1497,6 +1596,17 @@
     .dcp-keep .down_num, .dcp-keep .sup_num, .dcp-keep .sup_num * { color: #b5bac1 !important; }
   `;
 
+  const APP_CDEL_CSS = `
+    html, body { background: #313338 !important; }
+    .dcp-keep { background: #313338 !important; color: #dbdee1 !important; min-height: 46px !important; float: none !important; text-align: left !important; }
+    .dcp-keep * { color: #dbdee1 !important; }
+    .dcp-keep input { background: #1e1f22 !important; border: 1px solid #3a3c43 !important; color: #f2f3f5 !important; }
+    .dcp-keep button { background: #383a40 !important; border: 0 !important; border-radius: 6px !important; padding: 4px 10px !important; cursor: pointer; }
+  `;
+  const APP_CDEL_CSS_L = `
+    html, body { background: #fff !important; }
+    .dcp-keep { background: #fff !important; min-height: 46px !important; float: none !important; text-align: left !important; }
+  `;
   const APP_WRITE_CSS_L = `
     html, body { background: #fff !important; }
     .dcp-keep { background: #fff !important; padding: 0 !important; }
@@ -1511,21 +1621,59 @@
     .dcp-keep .inner_box, .dcp-keep .inner { background: transparent !important; }
   `;
 
+  // 디시가 글쓴이 옆에 붙이는 표시 그림(고정닉 · 매니저 등)의 주소 — 디시 서버 것만 씀
+  const nickIcon = (scope) => {
+    const im = scope && scope.querySelector('.writer_nikcon img');
+    const src = im ? (im.getAttribute('src') || '') : '';
+    try { const u = new URL(src, location.href).href; return src && DC_HOST.test(u) ? u : ''; } catch (e) { return ''; }
+  };
+  const nickIconOfHtml = (html) => { // 댓글은 표시가 글자(HTML)로 옴 → 실행되지 않게 읽어서 그림 주소만 꺼냄
+    if (!html || typeof html !== 'string' || !html.includes('writer_nikcon')) return '';
+    try { return nickIcon(new DOMParser().parseFromString(html, 'text/html')); } catch (e) { return ''; }
+  };
+  const nickMark = (src) => { const im = el('img', 'nk'); im.alt = ''; im.referrerPolicy = 'no-referrer-when-downgrade'; im.src = src; im.addEventListener('error', () => im.remove()); return im; };
+  function blockRules() {
+    const out = { word: [], nick: [], ip: [], id: [] };
+    const add = (conf) => { if (!conf || !conf.on) return; for (const k of Object.keys(out)) if (conf[k]) out[k].push(...String(conf[k]).split('||').filter(Boolean)); };
+    try {
+      add(JSON.parse(localStorage.getItem('block_all') || 'null'));                                     // 모든 갤러리에 적용
+      const parts = JSON.parse(localStorage.getItem('block_parts') || 'null');                          // 갤러리마다
+      if (parts && typeof parts === 'object') add(parts[GALL + (GTYPE === 'MI' ? '^MI' : '')]);
+    } catch (e) { /* 설정이 없거나 깨졌으면 차단 없음 */ }
+    return out;
+  }
+  let blockCache = null, blockAt = 0;
+  const dcBlocked = (it) => { // it = { text(제목 · 댓글 글자), nick, ip, uid } — 디시 user_block.js 와 같은 판정: 낱말은 들어 있으면, 닉네임 · IP · 아이디는 똑같으면
+    if (!blockCache || Date.now() - blockAt > 5000) { blockCache = blockRules(); blockAt = Date.now(); }
+    const b = blockCache;
+    if (it.nick === '운영자') return false;
+    return !!((it.nick && b.nick.includes(it.nick)) || (it.ip && b.ip.includes(it.ip)) || (it.uid && b.id.includes(it.uid)) || (it.text && b.word.some((w) => it.text.includes(w))));
+  };
+  const myUid = () => { // 로그인한 내 아이디: 디시가 화면에 적어 둔 내 갤로그 주소에서 읽음 (쿠키는 안 읽음 · 로그인 안 했으면 '')
+    const a = document.querySelector('#user_data_lyr a[href*="gallog.dcinside.com/"]');
+    const m = a ? /gallog\.dcinside\.com\/([\w.-]+)/.exec(a.getAttribute('href') || '') : null;
+    return m ? m[1] : '';
+  };
   const rowData = (r) => {
     const a = titleLink(r), w = r.querySelector('td.gall_writer');
     const txt = (q) => (r.querySelector(q)?.textContent || '').trim();
-    return { no: r.dataset.no, type: r.dataset.type || '', notice: r.dataset.type === 'icon_notice', head: txt('.gall_subject'),
+    const sub = r.querySelector('.gall_subject'), full = sub && sub.querySelector('.subject_inner'); // 이름이 길면 칸에는 줄인 이름, 숨긴 칸에 온전한 이름
+    return { no: r.dataset.no, type: r.dataset.type || '', notice: r.dataset.type === 'icon_notice', head: ((full || sub)?.textContent || '').trim(), icon: nickIcon(w),
       title: (a?.textContent || '').trim(), href: hasView(a) ? a.href : '', cmt: cmtCount(r),
-      nick: w ? (w.dataset.nick || w.textContent.trim()) : '', ip: w ? (w.dataset.ip || '') : '',
+      nick: w ? (w.dataset.nick || w.textContent.trim()) : '', ip: w ? (w.dataset.ip || '') : '', uid: w ? (w.dataset.uid || '') : '',
       date: txt('.gall_date'), views: txt('.gall_count'), rec: txt('.gall_recommend'), isNew: r.classList.contains('dcp-new') };
   };
   const listUrl = (extra) => location.origin + location.pathname + '?id=' + encodeURIComponent(GALL) + (extra || '');
   // 디시 통합 검색 주소에 넣는 글자 바꾸기 (디시 globalSearch.js 의 uri_encode 와 같은 규칙: 특수 글자도 % 꼴로 바꾼 뒤 % 를 . 으로)
   const dcUri = (k) => encodeURIComponent(k).replace(/[.~!*()']/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%/g, '.');
   const gallSearchUrl = (q) => 'https://search.dcinside.com/gallery/q/' + dcUri(String(q).trim());                        // 갤러리 찾기 (디시 검색 화면)
-  const postSearchUrl = (q) => listUrl('&s_type=search_subject_memo&s_keyword=' + encodeURIComponent(String(q).trim())); // 이 갤러리 안 글 검색 (디시 common.js 의 search_keyword_encode 와 같게)
+  const SEARCH_TYPES = [['search_subject_memo', '제목+내용'], ['search_subject', '제목'], ['search_memo', '내용'], ['search_name', '글쓴이'], ['search_comment', '댓글']]; // 디시 아래쪽 검색 칸과 같은 종류
+  const kwEnc = (type, q) => { const e = encodeURIComponent(q); return type === 'search_name' ? e.replace(/\./g, '%2E').replace(/%/g, '.') : e; }; // 디시 common.js search_keyword_encode: 글쓴이 검색만 점(.) 꼴
+  const userPostsUrl = (who) => listUrl('&s_type=search_name&s_keyword=' + kwEnc('search_name', who.nick || '') + (!who.uid && who.ip ? '&s_ip=' + encodeURIComponent(who.ip) : '')); // 디시 글쓴이 메뉴의 '작성글 검색'과 같은 주소
+  const postSearchUrl = (q, type) => listUrl('&s_type=' + (SEARCH_TYPES.some((x) => x[0] === type) ? type : 'search_subject_memo') + '&s_keyword=' + kwEnc(type, String(q).trim())); // 이 갤러리 안 글 검색 (디시 common.js 의 search_keyword_encode 와 같게)
   const whoInto = (into, d) => {
     into.append(el('b', null, d.nick || 'ㅇㅇ'));
+    if (d.icon) into.append(nickMark(d.icon));
     if (d.ip) into.append(' (' + d.ip + ')');
   };
 
@@ -1554,7 +1702,7 @@
 
   function renderList() {
     if (!appEl) return;
-    const all = rows().map(rowData).filter((d) => d.href);
+    const all = rows().filter((r) => !r.classList.contains('block-disable')).map(rowData).filter((d) => d.href && !dcBlocked({ text: d.title, nick: d.nick, ip: d.ip, uid: d.uid })); // 디시에서 차단해 둔 글쓴이 · 낱말의 글은 뺌
     const notices = all.filter((d) => d.notice), every = all.filter((d) => !d.notice), posts = fltOn() ? every.filter(passFlt) : every;
     const box = appEl.querySelector('.rows');
     const keepTop = box.scrollTop, keepH = box.scrollHeight;
@@ -1577,14 +1725,40 @@
       }
     }
     for (const d of posts) kids.push(appRow(d));
-    if (!posts.length) kids.push(el('div', 'msg', fltOn() && every.length ? '걸러 보기에 맞는 글이 아직 없어요' : '글이 없어요'));
+    if (!posts.length) kids.push(el('div', 'msg', fltOn() && every.length ? '탭 필터에 맞는 글이 아직 없어요' : '글이 없어요'));
     // 쪽 넘기기 (지금 주소의 page 값을 바꿔서 이동)
     const page = +(new URL(location.href).searchParams.get('page') || 1);
     const pager = el('div', 'pager');
     const go = (n, text) => { const a = el('a', null, text); const v = new URL(location.href); v.searchParams.set('page', n); a.href = v.href; return a; };
-    if (page > 1) pager.append(go(page - 1, '앞 쪽'));
-    pager.append(el('span', null, page + '쪽'));
-    if (every.length >= 10) pager.append(go(page + 1, '다음 쪽'));
+    const dcPg = [...document.querySelectorAll('.bottom_paging_box')].find((b) => b.querySelector('a[href*="page="]')); // 디시의 쪽 번호 줄
+    if (dcPg) {
+      const NAME = { page_first: '처음', page_prev: '이전', page_next: '다음', page_end: '끝' };
+      for (const c of dcPg.children) {
+        if (c.tagName === 'EM') { pager.append(el('span', 'on', c.textContent.trim())); continue; }
+        if (c.tagName !== 'A') continue;
+        let u = null;
+        try { u = new URL(c.getAttribute('href') || '', location.href); } catch (e) { u = null; }
+        if (!u || u.origin !== location.origin || !/\/lists/.test(u.pathname)) continue;
+        const key = Object.keys(NAME).find((k) => c.classList.contains(k));
+        const text = key ? NAME[key] : c.textContent.trim();
+        if (!text) continue;
+        const a = el('a', key ? 'nav' : '', text);
+        a.href = u.href;
+        pager.append(a);
+      }
+    } else {
+      if (page > 1) pager.append(go(page - 1, '앞 쪽'));
+      pager.append(el('span', null, page + '쪽'));
+      if (every.length >= 10) pager.append(go(page + 1, '다음 쪽'));
+    }
+    const curNum = +(document.getElementById('list_num')?.value || new URL(location.href).searchParams.get('list_num') || 0);
+    const num = el('select', 'ln');
+    num.title = '한 쪽에 보일 글 수';
+    for (const n of [30, 50, 100]) { const o = el('option', null, n + '개씩'); o.value = String(n); num.append(o); }
+    if ([30, 50, 100].includes(curNum)) num.value = String(curNum);
+    else { const o = el('option', null, curNum ? curNum + '개씩' : '글 수'); o.value = ''; num.prepend(o); num.value = ''; }
+    num.addEventListener('change', () => { if (!num.value) return; const v = new URL(location.href); v.searchParams.set('list_num', num.value); v.searchParams.set('page', '1'); location.href = v.href; });
+    pager.append(num);
     kids.push(pager);
     box.replaceChildren(...kids);
     const drawn = [...box.querySelectorAll('.r[data-no]')];
@@ -1605,18 +1779,44 @@
     appStatus();
   }
 
+  const headLoaded = new Set();
+  async function loadHead(name) { // 탭 필터로 고른 탭은 지금 목록에 글이 몇 개 없을 수 있음 → 그 탭의 최근 글을 디시에서 한 번 받아 와 끼워 넣음 (새 글 표시 없이)
+    const h = appEl && (appEl._heads || []).find((x) => x.name === name);
+    if (!h || headLoaded.has(h.id)) return;
+    headLoaded.add(h.id);
+    try {
+      const r = await fetch(listUrl('&search_head=' + encodeURIComponent(h.id)), { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const have = new Set(rows().map((x) => x.dataset.no));
+      const first = rows().filter(isNormal)[0] || rows()[0];
+      if (!first) return;
+      let added = 0;
+      for (const fr of doc.querySelectorAll(ROW)) {
+        if (!isNormal(fr) || have.has(fr.dataset.no)) continue;
+        const n = document.importNode(fr, true);
+        const older = rows().filter(isNormal).find((x) => +x.dataset.no < +n.dataset.no); // 번호 순서에 맞는 자리
+        if (older) older.parentElement.insertBefore(n, older); else first.parentElement.append(n);
+        knownNos.add(n.dataset.no);
+        added++;
+      }
+      if (added && appEl) { markRows(); renderList(); }
+    } catch (e) { headLoaded.delete(h.id); /* 못 받아 오면 지금 있는 글에서만 거름 — 다시 고르면 또 해 봄 */ }
+  }
+
   function drawFlt(every, shown) {
     const bar = appEl && appEl.querySelector('.fbar');
     if (!bar) return;
     const count = new Map();
     for (const d of every) if (d.head) count.set(d.head, (count.get(d.head) || 0) + 1);
-    for (const h of flt.heads) if (!count.has(h)) count.set(h, 0); // 골라 둔 말머리는 지금 글이 없어도 보여 줌
-    const heads = [...count.entries()].sort((a, b) => b[1] - a[1]);
+    const tabs = (appEl._heads || []).map((h) => h.name);
+    const names = [...tabs, ...[...count.keys(), ...flt.heads].filter((h) => !tabs.includes(h))].filter((h, i, all) => all.indexOf(h) === i); // 갤러리의 탭 전부(디시 순서) + 목록에만 보이는 말머리
+    const heads = names.map((h) => [h, count.get(h) || 0]);
     const redraw = () => { saveFlt(); renderList(); };
     const btn = el('button', 'fbtn');
     btn.type = 'button';
-    btn.title = '지금 불러온 글에서 말머리(탭) · 짤 있는 글만 골라 보기';
-    btn.append(svgEl('funnel'), fltOn() ? '걸러 보는 중' : '걸러 보기');
+    btn.title = '탭(말머리)을 골라 그 글만 보기 · 짤 있는 글만 보기';
+    btn.append(svgEl('funnel'), '탭 필터');
     btn.addEventListener('click', () => { fltOpen = !fltOpen; drawFlt(every, shown); });
     const kids = [btn];
     if (fltOn()) {
@@ -1634,7 +1834,7 @@
         const b = el('button', flt.heads.includes(h) ? 'on' : '');
         b.type = 'button';
         b.append(h, el('small', null, String(n)));
-        b.addEventListener('click', () => { flt.heads = flt.heads.includes(h) ? flt.heads.filter((x) => x !== h) : [...flt.heads, h]; redraw(); });
+        b.addEventListener('click', () => { const on = !flt.heads.includes(h); flt.heads = on ? [...flt.heads, h] : flt.heads.filter((x) => x !== h); redraw(); if (on) loadHead(h); });
         opts.append(b);
       }
       const pic = el('button', flt.pic ? 'on' : '');
@@ -1642,13 +1842,40 @@
       pic.append('짤 · 영상 있는 글만', el('small', null, String(every.filter(hasPic).length)));
       pic.addEventListener('click', () => { flt.pic = !flt.pic; redraw(); });
       extra.append(pic);
-      pop.append(el('h6', null, heads.length ? '말머리(탭) — 여러 개 고를 수 있어요' : '이 갤러리 글에는 말머리가 없어요'), opts, extra,
-        el('p', null, '지금 불러온 글에서만 걸러요. 새 글이 오면 같이 걸러지고, 화면을 새로 열지 않아요.'));
+      pop.append(el('h6', null, heads.length ? '탭 — 여러 개 고를 수 있어요 (숫자는 지금 목록에 있는 글 수)' : '이 갤러리에는 탭이 없어요'), opts, extra,
+        el('p', null, '고른 탭의 최근 글을 받아 와서 보여 줘요. 새 글이 오면 같이 걸러지고, 화면을 새로 열지 않아요.'));
       kids.push(pop);
     }
+    const fol = el('button', 'fol2' + (S.follow ? ' on' : ''));
+    fol.type = 'button';
+    fol.append(el('i'), S.follow ? '자동 열기 켬' : '자동 열기 끔');
+    fol.title = S.follow ? '새 글이 오면 자동으로 여는 중 — 누르면 꺼요' : '누르면 새 글이 올 때 자동으로 열어요';
+    fol.addEventListener('click', () => change('follow', !S.follow));
+    kids.splice(fltOpen ? kids.length - 1 : kids.length, 0, fol); // 고르는 창(.fpop)은 맨 끝에 둠
     bar.classList.toggle('on', fltOn());
     bar.replaceChildren(...kids);
   }
+
+  function userMenu(anchor, who) { // 글쓴이를 누르면: 그 사람이 쓴 글 찾기 · 갤로그
+    if (!appEl) return;
+    appEl.querySelectorAll('.umenu').forEach((n) => n.remove());
+    const box = el('div', 'umenu'), r = anchor.getBoundingClientRect();
+    box.append(el('b', 'ell', (who.nick || 'ㅇㅇ') + (!who.uid && who.ip ? ' (' + who.ip + ')' : '')));
+    const item = (text, href, blank) => { const a = el('a', null, text); a.href = href; if (blank) { a.target = '_blank'; a.rel = 'noopener'; } box.append(a); };
+    item('작성글 검색', userPostsUrl(who));
+    if (who.uid && /^[\w.-]+$/.test(who.uid)) {
+      item('갤로그', 'https://gallog.dcinside.com/' + who.uid, true);
+      item('갤로그 게시물', 'https://gallog.dcinside.com/' + who.uid + '/posting', true);
+      item('갤로그 댓글', 'https://gallog.dcinside.com/' + who.uid + '/comment', true);
+    }
+    box.style.left = Math.max(8, Math.min(innerWidth - 210, r.left)) + 'px';
+    box.style.top = Math.max(8, Math.min(innerHeight - 200, r.bottom + 6)) + 'px';
+    appEl.append(box);
+  }
+  document.addEventListener('keydown', (e) => { // 글쓴이 메뉴가 떠 있으면 Esc 는 그 메뉴만 닫음
+    const m = e.key === 'Escape' && appEl ? appEl.querySelector('.umenu') : null;
+    if (m) { m.remove(); e.stopImmediatePropagation(); }
+  }, true);
 
   function appStatus() {
     if (!appEl) return;
@@ -1663,10 +1890,27 @@
     const av = el('i', null, [...(c.name || 'ㅇ')][0]);
     av.style.background = `hsl(${hueOf((c.name || '') + (c.ip || c.user_id || ''))} 52% 46%)`;
     const main = el('div'), n = el('div', 'n');
-    n.append(el('span', null, c.name || 'ㅇㅇ'));
+    const nm = el('span', 'who', c.name || 'ㅇㅇ');
+    nm.title = '이 사람의 글 찾기 · 갤로그';
+    nm.dataset.nick = c.name || '';
+    nm.dataset.uid = c.user_id || '';
+    nm.dataset.ip = c.ip || '';
+    n.append(nm);
+    const cic = nickIconOfHtml(c.gallog_icon);
+    if (cic) n.append(nickMark(cic));
     if (!c.user_id && c.ip) n.append(el('small', null, '(' + c.ip + ')'));
     if (op) n.append(el('em', null, '글쓴이'));
     n.append(el('small', null, shortTime(c.reg_date)));
+    if (/^\d+$/.test(String(c.no || '')) && c.no !== '0') { // 디시 댓글 번호가 있어야 답글 · 삭제를 걸 수 있음
+      box.dataset.cno = String(c.no);
+      const act = el('span', 'cact');
+      const mk = (cls, text, tip) => { const b = el('button', cls, text); b.type = 'button'; b.title = tip; return b; };
+      act.append(mk('cre', '답글', '이 댓글에 답글 달기'));
+      const mineC = c.my_cmt === 'Y' || (!!c.user_id && c.user_id === myUid()); // 내 댓글일 때만 (비밀번호로 쓴 댓글은 [디시 화면]에서)
+      if (mineC && +c.modify_remain > 0) act.append(mk('cmod', '수정', '이 댓글 고치기'));
+      if (mineC && c.del_btn === 'Y') act.append(mk('cdel', '삭제', '이 댓글 지우기'));
+      n.append(act);
+    }
     const x = el('div', 'x');
     memoInto(x, c.memo || '');
     main.append(n, x);
@@ -1702,21 +1946,26 @@
 
     const rh = el('div', 'rh'), top = el('div', 'top'), acts = el('div', 'x');
     if (d.head) top.append(el('em', null, d.head));
-    top.append(el('span', null, appEl.dataset.gall || ''));
+    top.append(el('span', 'ell', appEl.dataset.gall || ''));
     const fw = el('button', 'fw');
     fw.type = 'button';
-    fw.title = '새 글 자동 열기 끄기';
-    fw.hidden = true;
-    fw.addEventListener('click', () => change('follow', false));
+    fw.addEventListener('click', () => change('follow', !S.follow));
     top.append(fw);
     const reload = el('button'); reload.title = '댓글 다시 받기'; reload.append(svgEl('turn'));
     const out = el('a'); out.href = d.href; out.target = '_blank'; out.rel = 'noopener'; out.title = '디시 원래 화면에서 열기'; out.append(svgEl('out'));
     const shut = el('button'); shut.title = '닫기'; shut.append(svgEl('x'));
     shut.addEventListener('click', closePost);
-    acts.append(reload, out, shut);
+    const tx = (text, tip, fn) => { const b = el('button', 'tx', text); b.type = 'button'; b.title = tip; b.addEventListener('click', fn); return b; };
+    const bMod = tx('수정', '이 글 고치기 (디시의 수정 화면이 이 창에 떠요)', () => openCompose(editUrl(d.href, 'modify'), 'modify', no));
+    const bDel = tx('삭제', '이 글 지우기 (디시의 삭제 화면이 이 창에 떠요)', () => openCompose(editUrl(d.href, 'delete'), 'delete', no));
+    const bDc = tx('디시 화면', '디시 원래 글 화면을 이 창에서 열기 (신고 · 스크랩 · 공유 등 여기 없는 기능)', () => openCompose(d.href, 'view', no));
+    bMod.hidden = bDel.hidden = true; // 글을 받아 온 뒤, 디시가 수정 · 삭제 단추를 보여 주는 글에서만 켬
+    acts.append(bMod, bDel, bDc, reload, out, shut);
     top.append(acts);
     const by = el('div', 'by');
     whoInto(by, d);
+    const nb = by.querySelector('b');
+    if (nb) { nb.classList.add('who'); nb.title = '이 글쓴이의 글 찾기 · 갤로그'; nb.addEventListener('click', () => userMenu(nb, { nick: d.nick, uid: w.uid, ip: d.ip })); }
     by.append(' · ' + (row.querySelector('.gall_date')?.getAttribute('title') || d.date) + ' · 조회 ' + d.views);
     rh.append(top, el('h2', null, d.title), by);
 
@@ -1737,40 +1986,151 @@
 
     getPost(no, d.href).then((node) => {
       if (appSel !== no) return;
-      body.replaceChildren(...clonePost(node, true).childNodes);
+      body.replaceChildren(...clonePost(node, !auto).childNodes); // 자동으로 연 글에서는 유튜브를 저절로 틀지 않음
+      const mine = !!w.uid && w.uid === myUid(); // 내가 쓴 글일 때만 (비밀번호로 쓴 글은 [디시 화면]에서 수정 · 삭제)
+      bMod.hidden = !(mine && node.dataset.mod);
+      bDel.hidden = !(mine && node.dataset.del);
       const up = el('button', null, '추천 ' + (node.dataset.up || d.rec || 0)), down = el('button', null, '비추천 ' + (node.dataset.down || 0));
       // 누르면 그 글 화면의 진짜 추천 칸을 여기에 불러오고, 누른 쪽 버튼을 한 번 대신 눌러 줌. 결과 알림 · 자동입력 방지는 디시 것이 그대로 뜸.
-      const press = (which) => {
-        const f = writeFrame(d.href, null, { pick: '.btn_recommend_box', css: S.appLight ? APP_VOTE_CSS_L : APP_VOTE_CSS, title: '추천 · 비추천', loading: '디시 추천 버튼 불러오는 중',
+      // 마우스를 올리면 디시 추천 칸을 미리 불러 두고(안 보이게), 누르면 그 칸의 버튼을 한 번 대신 눌러 줌. 결과 알림 · 자동입력 방지는 디시 것이 그대로 뜸.
+      let vf = null, vbox = null, want = '';
+      const hit = () => { const b = vbox.querySelector(want === 'up' ? '.btn_recom_up' : '.btn_recom_down'); want = ''; if (b) b.click(); };
+      const vload = () => {
+        if (vf) return;
+        vf = writeFrame(d.href, null, { pick: '.btn_recommend_box', css: S.appLight ? APP_VOTE_CSS_L : APP_VOTE_CSS, title: '추천 · 비추천', loading: '디시 추천 버튼 불러오는 중',
           fail: '추천 버튼을 불러오지 못했어요. 오른쪽 위 화살표로 원래 화면에서 눌러 주세요.',
-          onReady: (doc, target) => { const b = target.querySelector(which === 'up' ? '.btn_recom_up' : '.btn_recom_down'); if (b) b.click(); } });
-        vote.replaceChildren(f.msg, f.fr);
+          onReady: (doc, target) => { vbox = target; if (want) hit(); } });
+        vf.msg.hidden = vf.fr.hidden = true;
+        vote.append(vf.msg, vf.fr);
+      };
+      const press = (which) => {
+        want = which;
+        vload();
+        up.remove();
+        down.remove();
+        vf.fr.hidden = false;
+        if (vbox) hit(); else vf.msg.hidden = false;
       };
       up.type = down.type = 'button';
+      for (const b of [up, down]) b.addEventListener('mouseenter', vload);
       up.addEventListener('click', () => press('up'));
       down.addEventListener('click', () => press('down'));
       vote.replaceChildren(up, down);
     }, () => { if (appSel === no) body.replaceChildren(el('div', 'msg', '글 내용을 못 불러왔어요. 오른쪽 위 화살표로 원래 화면에서 열어 보세요.')); });
 
+    let cPages = 1; // [댓글 더 보기]로 펼쳐 둔 쪽 수
     const loadComments = (fresh) => {
       if (fresh) cache.delete(no);
       openRowCnt = cmtCount(row);
-      getComments(no, fresh ? -1 : cmtCount(row), true).then((data) => {
+      getComments(no, fresh ? -1 : cmtCount(row), true).then(function draw(data) {
         if (appSel !== no) return;
+        const shown = data.list.filter((c) => !dcBlocked({ text: String(c.memo || '').replace(/<[^>]*>/g, ''), nick: c.name, ip: c.ip, uid: c.user_id })); // 디시에서 차단해 둔 사람 · 낱말의 댓글은 뺌
         ch.replaceChildren('댓글 ', el('b', null, String(Math.max(data.total, data.list.length))));
         markRead(no, Math.max(data.total, data.list.length, cmtCount(row)));
-        if (data.list.length) cms.replaceChildren(...data.list.map((c) => appComment(c, w)));
+        if (shown.length) cms.replaceChildren(...shown.map((c) => appComment(c, w)));
         else cms.replaceChildren(el('div', 'msg empty', '아직 댓글이 없어요'));
-        if (data.total > data.list.length) cms.append(el('div', 'msg', `앞쪽 ${data.list.length}개만 보여 드려요. 나머지는 원래 화면에서 보세요.`));
+        const at = data.page || 1;
+        if ((data.pages || 1) > at) { // 댓글이 여러 쪽이면 다음 쪽을 이어 붙임
+          const more = el('button', 'cmore', `댓글 더 보기 (${at + 1}/${data.pages}쪽)`);
+          more.type = 'button';
+          more.addEventListener('click', () => {
+            more.disabled = true;
+            more.textContent = '댓글 불러오는 중';
+            new Promise((ok, fail) => { queue.unshift({ no: 'c' + no + '-' + (at + 1), run: () => fetchComments(no, at + 1), ok, fail }); pump(); }).then((nx) => {
+              const have = new Set(data.list.map((c) => String(c.no)));
+              data.list.push(...nx.list.filter((c) => !have.has(String(c.no))));
+              data.page = at + 1;
+              cPages = Math.max(cPages, data.page);
+              draw(data);
+            }, () => { more.disabled = false; more.textContent = '댓글을 못 불러왔어요 — 다시 누르기'; });
+          });
+          cms.append(more);
+          if (cPages > at) more.click(); // 댓글을 다시 받았을 때(새 댓글이 달려 저절로 고쳐질 때 등) 펼쳐 둔 쪽까지 다시 이어 붙임
+        }
         if (fresh && dock.querySelector('iframe')) dock.scrollIntoView({ block: 'nearest' }); // 쓰는 중이면 방금 단 댓글 아래의 입력칸이 계속 보이게
       }, () => { if (appSel === no) cms.replaceChildren(el('div', 'msg', '댓글을 못 불러왔어요. 잠시 뒤에 위쪽 돌림 화살표를 눌러 보세요.')); });
     };
     loadComments(false);
+    cms.addEventListener('click', (e) => { // 댓글의 [답글] · [삭제]: 그 글 화면에서 디시의 답글 칸 · 삭제 단추만 잘라서 불러옴 (등록 · 비밀번호 확인은 디시가 함)
+      const who = e.target instanceof Element ? e.target.closest('.who') : null;
+      if (who) { userMenu(who, { nick: who.dataset.nick, uid: who.dataset.uid, ip: who.dataset.ip }); return; }
+      const b = e.target instanceof Element ? e.target.closest('.cact button') : null;
+      const cm = b && b.closest('.cm');
+      const cno = cm && cm.dataset.cno;
+      if (!cno) return;
+      const isRep = cm.classList.contains('rep'), kind = b.classList.contains('cdel') ? 'd' : b.classList.contains('cmod') ? 'm' : 'r';
+      const old = cms.querySelector('.cfr');
+      const same = old && old.dataset.cno === cno && old.dataset.kind === kind;
+      if (old) old.remove();
+      if (same) return; // 같은 단추를 다시 누르면 닫음
+      const holder = el('div', 'cfr' + (kind === 'd' ? ' del' : ''));
+      holder.dataset.cno = cno;
+      holder.dataset.kind = kind;
+      cm.after(holder);
+      let fin = false;
+      const done = () => { if (fin) return; fin = true; holder.remove(); loadComments(true); };
+      const li = (isRep ? '#reply_li_' : '#comment_li_') + cno;
+      let pressed = false;
+      const write = { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: true, keepInView: true, doneWhenGone: true };
+      const OPT = {
+        r: { ...write, title: '답글 쓰기', loading: '디시 답글 칸 불러오는 중', fail: '답글 칸을 불러오지 못했어요. 위쪽 [디시 화면]에서 달아 주세요.',
+          prepare: (doc) => {
+            if (!pressed) {
+              const t = doc.querySelector(li + (isRep ? ' .btn_re_reply_write_all' : ' .btn_reply_write_all'));
+              if (!t) return null;
+              pressed = true;
+              t.click(); // 디시가 이 댓글 아래에 답글 칸(#cmt_write_box)을 만듦
+            }
+            return doc.getElementById('cmt_write_box');
+          } },
+        m: { ...write, title: '댓글 수정', loading: '디시 댓글 수정 칸 불러오는 중', fail: '댓글 수정 칸을 불러오지 못했어요. 위쪽 [디시 화면]에서 고쳐 주세요.',
+          prepare: (doc) => {
+            if (!pressed) {
+              const t = doc.querySelector(li + ' .btn_cmt_modify');
+              if (!t) return null;
+              pressed = true;
+              t.click(); // 디시가 수정 칸(#modi_번호)을 만듦
+            }
+            const form = doc.getElementById('modi_' + cno);
+            return form ? (form.querySelector('.cmt_write_box') || form) : null;
+          } },
+        d: { css: S.appLight ? APP_CDEL_CSS_L : APP_CDEL_CSS, doneWhenGone: true, title: '댓글 삭제', loading: '디시 댓글 삭제 단추 불러오는 중', fail: '이 댓글의 삭제 단추를 불러오지 못했어요. 위쪽 [디시 화면]에서 지워 주세요.',
+          prepare: (doc) => {
+            const boxd = doc.querySelector(li + ' .cmt_mdf_del'), btn = boxd && boxd.querySelector('.btn_cmt_delete');
+            if (!btn) return null;
+            if (!pressed) { pressed = true; setTimeout(() => btn.click(), 60); } // 칸을 보여 준 다음에 눌러 줌 → 비밀번호 칸 · 확인 창은 디시 것이 뜸
+            return boxd;
+          } },
+      };
+      const start = () => { const f = writeFrame(d.href, done, OPT[kind]); holder.replaceChildren(f.msg, f.fr); };
+      if (kind !== 'd') { start(); return; }
+      const ask = el('div', 'cask'), yes = el('button', 'yes', '지우기'), nope = el('button', null, '취소');
+      yes.type = nope.type = 'button';
+      yes.addEventListener('click', start);
+      nope.addEventListener('click', () => holder.remove());
+      ask.append('이 댓글을 지울까요?', yes, nope);
+      holder.append(ask);
+    });
     openReload = () => { if (appSel === no) loadComments(true); };
     reload.addEventListener('click', () => loadComments(true));
-    ph.addEventListener('click', () => { // 쓰려고 할 때에만 디시 쓰기 칸을 불러옴 (읽기만 할 때는 가볍게)
-      const f = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: true, keepInView: true });
-      dock.replaceChildren(f.msg, f.fr);
+    // 쓰려고 할 때에만 디시 쓰기 칸을 불러옴 (읽기만 할 때는 가볍게). 입력칸에 마우스를 올리면 미리 불러 두어서 눌렀을 때 바로 뜨게 함.
+    let wf = null, wshown = false;
+    const wload = () => {
+      if (wf) return;
+      wf = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: () => wshown, keepInView: true });
+      wf.msg.hidden = wf.fr.hidden = true;
+      dock.append(wf.msg, wf.fr);
+    };
+    ph.addEventListener('mouseenter', wload);
+    ph.addEventListener('click', () => {
+      const first = !wf;
+      wload();
+      wshown = true;
+      dock.classList.add('writing'); // 여기서부터 '쓰는 중' (미리 불러 둔 것만으로는 아님)
+      ph.remove();
+      wf.fr.hidden = false;
+      if (first || wf.fr.style.height === '0px') wf.msg.hidden = !!wf.fr.contentDocument?.querySelector('.dcp-keep'); // 아직 불러오는 중이면 안내를 보임
+      wf.focus();
     });
   }
 
@@ -1780,29 +2140,83 @@
     html, body { background: #fff !important; }
   `;
 
-  function openCompose(href) {
-    if (!appEl || appEl.querySelector('.compose')) return;
+  // 어두운 테마: 흰 바탕을 짙은 회색으로 뒤집음(invert .8 → #333). 사진 · 영상은 정확히 되돌림(invert 1 뒤 contrast 1.6667 = 뒤집기 .8 의 거꾸로)
+  const PIC_BACK = 'img, video, canvas, embed, object { filter: invert(1) contrast(1.6667) hue-rotate(180deg) !important; }';
+  const COMPOSE_DARK_CSS = 'html { background: #fff !important; filter: invert(.8) hue-rotate(180deg) !important; } ' + PIC_BACK;
+  const editUrl = (href, kind) => { // 글 화면 주소 → 그 글의 수정 · 삭제 화면 주소 (디시 주소 꼴: /board/view/ → /board/modify/ · /board/delete/)
+    const u = new URL(href, location.href);
+    const v = new URL(u.origin + u.pathname.replace(/\/view\/?$/, '/' + kind + '/'));
+    v.searchParams.set('id', u.searchParams.get('id') || GALL);
+    v.searchParams.set('no', u.searchParams.get('no') || '');
+    return v.href;
+  };
+  const FRAME_KIND = {
+    write: { title: '글쓰기', note: '등록하면 이 창이 닫히고 목록에 바로 보여요', out: '원래 화면에서 쓰기', stay: /\/write/, load: '디시 글쓰기 화면 불러오는 중' },
+    modify: { title: '글 수정', note: '수정을 마치면 이 창이 닫혀요', out: '원래 화면에서 수정', stay: /\/modify/, load: '디시 글 수정 화면 불러오는 중' },
+    delete: { title: '글 삭제', note: '삭제를 마치면 이 창이 닫혀요', out: '원래 화면에서 삭제', stay: /\/delete/, load: '디시 글 삭제 화면 불러오는 중' },
+    view: { title: '디시 원래 글 화면', note: '신고 · 스크랩 · 공유처럼 여기 없는 기능은 이 창에서 쓰세요', out: '새 탭으로 열기', stay: null, load: '디시 글 화면 불러오는 중' },
+  };
+  function openCompose(href, kind, no) {
+    if (!appEl || appEl.querySelector('.compose') || !sameSite(href)) return;
+    const K = FRAME_KIND[kind] || FRAME_KIND.write;
     const box = el('section', 'compose'), bar = el('div', 'bar');
-    const msg = el('div', 'dcp-in-msg', '디시 글쓰기 화면 불러오는 중');
+    const msg = el('div', 'dcp-in-msg', K.load);
     const fr = el('iframe');
-    fr.title = '글쓰기';
-    const out = el('a', null, '원래 화면에서 쓰기'); out.href = href; out.target = '_blank'; out.rel = 'noopener';
-    const shut = el('button', null, '닫기'); shut.type = 'button';
-    const close = (refresh) => { box.remove(); if (refresh) { backoff = 0; tick(); } };
+    fr.title = K.title;
+    const out = el('a', null, K.out); out.href = href; out.target = '_blank'; out.rel = 'noopener';
+    const shut = el('button', 'shut', '닫기'); shut.type = 'button';
+    const canTheme = K !== FRAME_KIND.view && !S.appLight; // [디시 화면]과 밝은 테마에서는 원래 색 그대로
+    const themed = () => canTheme && S.writeDark;
+    const thm = el('button', 'thm'); thm.type = 'button'; thm.hidden = !canTheme;
+    const paint = () => { // 디시 화면(과 그 안쪽 틀)에 어두운 색 규칙을 넣거나 뺌
+      thm.textContent = themed() ? '밝게 보기' : '어둡게 보기';
+      fr.style.background = themed() ? '#333' : '#fff';
+      let doc = null;
+      try { doc = fr.contentDocument; } catch (e) { doc = null; }
+      if (!doc || !doc.head) return;
+      const put = (d, id, css) => {
+        let st = d.getElementById(id);
+        if (themed()) { if (!st) { st = d.createElement('style'); st.id = id; st.textContent = css; d.head.append(st); } } else if (st) st.remove();
+      };
+      put(doc, 'dcp-dark', COMPOSE_DARK_CSS);
+      for (const inner of doc.querySelectorAll('iframe')) { // 편집기처럼 안쪽에 또 있는 틀: 사진만 원래 색으로
+        let d2 = null;
+        try { d2 = inner.contentDocument; } catch (e) { d2 = null; }
+        if (d2 && d2.head) put(d2, 'dcp-dark-pic', PIC_BACK);
+      }
+    };
+    thm.addEventListener('click', () => { S.writeDark = !S.writeDark; save(); paint(); });
+    const tick2 = setInterval(() => { if (!box.isConnected) clearInterval(tick2); else paint(); }, 1000); // 나중에 생기는 안쪽 틀(편집기)까지
+    const close = (done, path) => {
+      box.remove();
+      if (K === FRAME_KIND.view) { if (no && appSel === no && openReload) openReload(); return; } // 원래 화면에서 댓글을 달았을 수 있으니 댓글만 다시 받음
+      if (!done) return;
+      if (no) postCache.delete(no);
+      if (K === FRAME_KIND.delete && no && !/\/board\/view/.test(path || '')) { // 지운 글은 목록에서도 뺌 (글 화면으로 돌아왔으면 지우지 않은 것)
+        const r = rows().find((x) => x.dataset.no === no);
+        if (r) r.remove();
+        if (appSel === no) closePost();
+        renderList();
+      } else if (no && appSel === no) openPost(no);        // 고친 내용으로 다시 보여 줌
+      backoff = 0;
+      tick();
+    };
     shut.addEventListener('click', () => close(false));
-    bar.append(el('span', null, '글쓰기'), el('small', null, '등록하면 이 창이 닫히고 목록에 바로 보여요'), out, shut);
+    bar.append(el('span', null, K.title), el('small', null, K.note), thm, out, shut);
+    paint();
     let loads = 0;
     fr.addEventListener('load', () => {
       let path = '';
       try { path = fr.contentWindow.location.pathname; } catch (e) { path = ''; }
       loads++;
-      if (loads > 1 && path && !/\/write/.test(path)) { close(true); return; } // 등록이 끝나 목록 · 글 화면으로 넘어감
+      if (K.stay && loads > 1 && path && !K.stay.test(path)) { close(true, path); return; } // 일을 마쳐서 목록 · 글 화면으로 넘어감
       try {
         const st = fr.contentDocument.createElement('style');
         st.textContent = COMPOSE_CSS;
         fr.contentDocument.head.append(st);
         msg.hidden = true;
-      } catch (e) { msg.textContent = '글쓰기 화면을 불러오지 못했어요. [원래 화면에서 쓰기]를 눌러 주세요.'; }
+        paint();
+      } catch (e) { msg.textContent = K.title + ' 화면을 불러오지 못했어요. [' + K.out + ']를 눌러 주세요.'; }
     });
     box.append(bar, msg, fr);
     appEl.append(box);
@@ -1863,15 +2277,98 @@
       () => { if (peekList[peekAt] === no && pb.isConnected) pb.replaceChildren(el('div', 'msg', '글 내용을 못 불러왔어요')); });
   }
 
+  // ── 알림: 디시가 받아 온 알림을 새 화면 모양으로. (디시 알림 칸은 새 화면에서 가려져 있음)
+  const alarmSeen = new Set();
+  const alarmBoxes = new WeakSet();
+  let alarmObs = null, alarmT = 0;
+  function openAlarm(href) { // [보기]: 지금 목록에 있는 글이면 읽기 창에, 아니면 디시 글 화면을 창 안에, 디시 밖 주소면 새 탭에
+    let u = null;
+    try { u = new URL(href, location.href); } catch (e) { return; }
+    if (u.origin !== location.origin && !(u.protocol === 'https:' && DC_HOST.test(u.href))) return;
+    const no = u.searchParams.get('no') || '';
+    if (u.origin === location.origin && /\/board\/view/.test(u.pathname)) {
+      if (u.searchParams.get('id') === GALL && rows().some((r) => r.dataset.no === no)) { cache.delete(no); openPost(no); }
+      else openCompose(u.href, 'view', '');
+    } else window.open(u.href, '_blank', 'noopener');
+  }
+  function showAlarm(text, href, li) {
+    let stack = appEl.querySelector('.alarms');
+    if (!stack) { stack = el('div', 'alarms'); appEl.append(stack); }
+    const box = el('div', 'alm'), go = el('button', 'go', '보기'), x = el('button', 'x');
+    go.type = x.type = 'button';
+    x.title = '알림 닫기';
+    x.append(svgEl('x'));
+    const dismiss = () => { box.remove(); try { li.querySelector('.removeAlarm')?.click(); } catch (e) { /* 디시 쪽 줄이 이미 없어졌으면 넘어감 */ } }; // 디시 알림 목록에서도 지움
+    go.addEventListener('click', () => { dismiss(); openAlarm(href); });
+    x.addEventListener('click', dismiss);
+    box.append(el('i'), el('div', 'tx', text));
+    if (href) box.append(go);
+    box.append(x);
+    stack.append(box);
+    while (stack.children.length > 4) stack.firstElementChild.remove(); // 한꺼번에 많이 오면 최근 4개만
+  }
+  function scanAlarms() {
+    if (!appEl || !S.alarm) return;
+    for (const box of document.querySelectorAll('.alarm_layer, .alarmPopup')) {
+      if (alarmBoxes.has(box) || !alarmObs) continue;
+      alarmBoxes.add(box);
+      alarmObs.observe(box, { childList: true, subtree: true });
+    }
+    for (const li of document.querySelectorAll('.alarm_layer .one_noticewrap, .alarmPopup .one_noticewrap')) {
+      const a = li.querySelector('.one_notice_txt');
+      if (!a) continue;
+      const c = a.cloneNode(true);
+      c.querySelectorAll('.new, .blind').forEach((n) => n.remove()); // 'NEW' 같은 숨은 글자
+      const text = c.textContent.replace(/\s+/g, ' ').trim();
+      const key = (a.getAttribute('data-no') || '') + '|' + (a.getAttribute('href') || '') + '|' + text.slice(0, 60);
+      if (!text || alarmSeen.has(key)) continue;
+      alarmSeen.add(key);
+      showAlarm(text.slice(0, 200), a.getAttribute('href') || '', li);
+    }
+  }
+  function watchAlarms() { // 새 화면이 켜져 있고 설정이 켜져 있는 동안만 디시 알림 칸을 지켜봄
+    if (alarmObs) { alarmObs.disconnect(); alarmObs = null; }
+    clearTimeout(alarmT);
+    if (!appEl || !S.alarm) { if (appEl) appEl.querySelector('.alarms')?.remove(); return; }
+    alarmObs = new MutationObserver(() => { clearTimeout(alarmT); alarmT = setTimeout(scanAlarms, 150); });
+    alarmObs.observe(document.body, { childList: true }); // 알림 칸이 나중에 붙는 경우
+    document.querySelectorAll('.alarm_layer, .alarmPopup').forEach((b) => alarmBoxes.delete(b));
+    scanAlarms();
+  }
+
   // ── 새 글 자동 열기: 새 글이 오면 읽기 창이 그 글로 넘어감. 여러 개면 올라온 순서대로 followSec 초씩.
   //    읽기 창에서 마우스를 움직이거나 굴리는 중 · 댓글이나 글을 쓰는 중에는 넘기지 않고 기다림.
   const FOLLOW_MAX = 12;          // 밀린 글은 이만큼만 기억 (더 밀리면 오래된 것부터 건너뜀)
-  let followQ = [], followTimer = 0, followAt = 0, readTouch = 0;
-  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock iframe, .compose, .cmdk') || Date.now() - readTouch < 6000);
+  let followQ = [], followTimer = 0, followAt = 0, readTouch = 0, mediaWas = false;
+  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock.writing, .cfr, .compose, .cmdk, .umenu') || Date.now() - readTouch < 6000); // 댓글 · 답글 · 글을 쓰는 중이거나 방금 읽기 창에서 움직였으면
+  const MEDIA_MAX = 15 * 60 * 1000; // 영상을 기다리는 가장 긴 시간
+  function mediaBusy() { // 지금 읽는 글에서 저절로 도는 영상(움짤 · 디시 영상)이 아직 한 번 다 안 돌았는지
+    if (!appEl || !S.followVid) return false;
+    const body = appEl.querySelector('.read .main .body');
+    const since = Date.now() - followAt;
+    if (!body || since > MEDIA_MAX) return false;
+    for (const v of body.querySelectorAll('video')) { // 움짤: 되풀이해서 도니까 한 바퀴(길이만큼)만 기다림
+      if (!v.paused && isFinite(v.duration) && v.duration > 0 && since < v.duration * 1000) return true;
+    }
+    for (const f of body.querySelectorAll('iframe.dcp-vid')) { // 디시 영상: 재생 중이면 끝날 때까지 (같은 디시 주소일 때만 볼 수 있음)
+      let v = null;
+      try { v = f.contentDocument ? f.contentDocument.querySelector('video') : null; } catch (e) { v = null; }
+      if (v && !v.paused && !v.ended) return true;
+      const st = ytState.get(f);
+      if ((st === 1 || st === 3) && !(f.dataset.auto === '1' && ytMuted.get(f) !== false)) return true; // 유튜브: 내가 튼 것만 (저절로 도는 것은 소리를 켰을 때만)
+    }
+    return false;
+  }
   function drawFollow() {
     if (!appEl) return;
     const chip = appEl.querySelector('.rh .fw');
-    if (chip) { chip.hidden = !S.follow; chip.textContent = followQ.length ? `자동 열기 · 다음 글 ${followQ.length}개` : '자동 열기'; }
+    if (chip) {
+      chip.classList.toggle('off', !S.follow);
+      chip.textContent = !S.follow ? '자동 열기 끔' : followQ.length ? (mediaBusy() ? `자동 열기 · 영상 끝나면 다음 글 ${followQ.length}개` : `자동 열기 · 다음 글 ${followQ.length}개`) : '자동 열기 켬';
+      chip.title = S.follow ? '새 글이 오면 자동으로 여는 중 — 누르면 꺼요' : '누르면 새 글이 올 때 자동으로 열어요 (여러 개면 올라온 순서대로)';
+    }
+    const tg = appEl.querySelector('.fbar .fol2'); // 글 목록 위의 켜고 끄는 단추
+    if (tg) { tg.classList.toggle('on', !!S.follow); tg.lastChild.textContent = S.follow ? '자동 열기 켬' : '자동 열기 끔'; tg.title = S.follow ? '새 글이 오면 자동으로 여는 중 — 누르면 꺼요' : '누르면 새 글이 올 때 자동으로 열어요'; }
     const b = appEl.querySelector('.sbar .fol');
     if (b) { b.classList.toggle('on', !!S.follow); b.title = S.follow ? '새 글 자동 열기 끄기' : '새 글이 오면 자동으로 열기'; }
   }
@@ -1888,9 +2385,13 @@
     if (!appEl || !S.follow) { followQ = []; drawFollow(); return; }
     while (followQ.length && !rows().some((r) => r.dataset.no === followQ[0])) followQ.shift(); // 그새 목록에서 빠진 글은 건너뜀
     if (!followQ.length) { drawFollow(); return; }
+    const media = mediaBusy();
+    if (media) mediaWas = true;
+    else if (mediaWas) { mediaWas = false; followAt = Date.now(); } // 영상이 방금 끝났으면 그때부터 '보여 주는 시간'을 다시 셈
     const sec = Math.max(3, +S.followSec || 10);
     const wait = followAt + sec * 1000 - Date.now(); // 지금 보여 주는 글의 남은 시간
-    if (wait > 0 || followBusy()) { followTimer = setTimeout(stepFollow, Math.max(wait, followBusy() ? 2000 : 0, 250)); drawFollow(); return; }
+    const hold = followBusy() || media; // 읽는 중 · 쓰는 중이거나, 영상이 아직 도는 중
+    if (wait > 0 || hold) { followTimer = setTimeout(stepFollow, Math.max(wait, hold ? 1500 : 0, 250)); drawFollow(); return; }
     const no = followQ.shift();
     openPost(no, true);
     followAt = Date.now();
@@ -2140,14 +2641,19 @@
     const q = new URL(location.href).searchParams, mode = q.get('exception_mode') || '', head = q.get('search_head');
     const srch = el('label', 'srch'), inp = el('input');
     inp.type = 'search';
-    inp.placeholder = '이 갤러리에서 검색 (제목 + 내용)';
+    inp.placeholder = '이 갤러리에서 검색';
+    const stype = el('select', 'st');
+    stype.title = '검색 종류';
+    for (const [v, name] of SEARCH_TYPES) { const o = el('option', null, name); o.value = v; stype.append(o); }
+    stype.value = SEARCH_TYPES.some((x) => x[0] === q.get('s_type')) ? q.get('s_type') : 'search_subject_memo';
     const kw = q.get('s_keyword') || '';
-    try { inp.value = /^(\.[0-9A-Fa-f]{2})+$/.test(kw) ? decodeURIComponent(kw.replace(/\./g, '%')) : kw; } catch (e) { inp.value = kw; } // 점으로 바꿔 적힌 옛 주소도 읽음
+    const dotForm = q.get('s_type') === 'search_name' || /^(\.[0-9A-Fa-f]{2})+$/.test(kw); // 글쓴이 검색은 디시가 검색어를 점(.) 꼴로 적음
+    try { inp.value = dotForm ? decodeURIComponent(kw.replace(/\.([0-9A-Fa-f]{2})/g, '%$1')) : kw; } catch (e) { inp.value = kw; }
     inp.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || !inp.value.trim()) return;
-      location.href = postSearchUrl(inp.value);
+      location.href = postSearchUrl(inp.value, stype.value);
     });
-    srch.append(svgEl('search'), inp);
+    srch.append(svgEl('search'), inp, stype);
     const tabs = el('div', 'tabs');
     for (const [name, m] of [['전체글', ''], ['개념글', 'recommend'], ['공지', 'notice']]) {
       const a = el('a', mode === m ? 'on' : '', name);
@@ -2155,10 +2661,12 @@
       tabs.append(a);
     }
     lh.append(h1, srch, tabs);
-    const chips = el('div', 'chips');
+    const chips = el('div', 'chips'), tabList = [];
+    root0._heads = tabList; // 이 갤러리의 탭(말머리) 전부 — 탭 필터가 씀
     for (const a0 of document.querySelectorAll('.list_array_option .center_box a[onclick*="listSearchHead"]')) {
       const m = /listSearchHead\('?(\w+)'?\)/.exec(a0.getAttribute('onclick') || '');
       if (!m) continue;
+      if (m[1] !== 'all') tabList.push({ id: m[1], name: a0.textContent.trim() });
       const a = el('a', (m[1] === 'all' ? head == null : head === m[1]) ? 'on' : '', a0.textContent.trim());
       a.href = listUrl(m[1] === 'all' ? '' : '&search_head=' + m[1]);
       chips.append(a);
@@ -2222,6 +2730,7 @@
     root0.addEventListener('mousedown', (e) => {
       if (!(e.target instanceof Element && e.target.closest('.me, .sbar'))) panel.classList.remove('show');
       if (fltOpen && !(e.target instanceof Element && e.target.closest('.fbar'))) { fltOpen = false; renderList(); } // 바깥을 누르면 고르는 창을 닫음
+      if (!(e.target instanceof Element && e.target.closest('.umenu, .who'))) root0.querySelectorAll('.umenu').forEach((n) => n.remove());
     });
     root0._style = st;
     wrap.prepend(st, root0);
@@ -2229,6 +2738,8 @@
     closePost();
     renderList();
     syncLive();
+    for (const h of flt.heads) loadHead(h); // 지난번에 골라 둔 탭의 글을 채움
+    watchAlarms();
     root0._edge();
     addEventListener('resize', root0._edge);
     const again = () => { if (appEl === root0) root0._fillRail(); };
@@ -2241,6 +2752,8 @@
     if (appEl) { if (appEl._style) appEl._style.remove(); appEl.remove(); }
     appEl = null;
     appSel = null;
+    if (alarmObs) { alarmObs.disconnect(); alarmObs = null; }
+    headLoaded.clear();
     clearTimeout(followTimer);
     followQ = [];
     liveNow = '';
@@ -2278,7 +2791,7 @@
   // ---------------------------------------------------------------- 설정 창
   const COLORS = ['#5b6cff', '#3b4890', '#8a5cf6', '#ef5da8', '#12a594', '#f08c2e'];
   const ON = [[true, '켬'], [false, '끔']];
-  const APP_KEYS = new Set(['app', 'appLight', 'auto', 'sec', 'peek', 'peekSec', 'liveCmt', 'seen', 'pulse', 'freshMark', 'gifPlay', 'vidAuto', 'keys', 'liveOn', 'liveSide', 'dockFlow', 'follow', 'followSec']); // 새 화면에서 쓰이는 설정
+  const APP_KEYS = new Set(['app', 'appLight', 'auto', 'sec', 'peek', 'peekSec', 'liveCmt', 'seen', 'pulse', 'freshMark', 'gifPlay', 'vidAuto', 'keys', 'liveOn', 'liveSide', 'dockFlow', 'follow', 'followSec', 'alarm', 'followVid']); // 새 화면에서 쓰이는 설정
   const FORM = [
     ['#', '화면 방식'],
     ['글 목록 화면', 'app', [[true, '새 화면 (3단)'], [false, '디시 화면']], () => IS_LIST],
@@ -2300,6 +2813,8 @@
     ['댓글 입력칸 자리', 'dockFlow', [[true, '댓글 바로 아래'], [false, '창 맨 아래 고정']], () => IS_LIST && S.app],
     ['새 글이 오면 자동으로 열기 (여러 개면 올라온 순서대로)', 'follow', ON, () => IS_LIST && S.app],
     ['자동으로 연 글을 보여 주는 시간', 'followSec', [[5, '5초'], [10, '10초'], [20, '20초'], [30, '30초']], () => IS_LIST && S.app && S.follow],
+    ['움짤 · 디시 영상은 끝까지 본 뒤 넘기기', 'followVid', ON, () => IS_LIST && S.app && S.follow],
+    ['디시 알림을 새 화면에 띄우기 (내 글에 댓글 등)', 'alarm', ON, () => IS_LIST && S.app],
     ['읽고 있는 글의 댓글도 같이 새로고침', 'liveCmt', ON, () => IS_LIST && S.app],
     ['읽은 글 흐리게 · 늘어난 댓글 +n 표시', 'seen', ON, () => IS_LIST && S.app],
     ['새 글 표시 (흰 막대 · 굵은 글씨)', 'freshMark', ON, () => IS_LIST && S.app],
@@ -2335,6 +2850,7 @@
     if (key === 'liveOn' || key === 'liveSide' || key === 'liveUrl') syncLive(key === 'liveOn');
     if (key === 'peek' && !S.peek) { peekList = []; showPeek(); }
     if (key === 'peekSec') armPeek();
+    if (key === 'alarm') watchAlarms();
     if (key === 'follow' || key === 'followSec') { if (key === 'follow' && S.follow) { peekList = []; showPeek(); } stepFollow(); }
     if (!key || key === 'auto' || key === 'sec') { backoff = 0; schedule(); }
     drawPanel();
@@ -2395,7 +2911,7 @@
       try { alive = !!chrome.runtime.id; } catch (e) { alive = false; }
       if (alive) return;
       clearInterval(iv);
-      const typing = !!root.querySelector('.dock iframe, .compose iframe') || !!document.querySelector('.dcp-wr-frame');
+      const typing = !!root.querySelector('.dock.writing iframe, .cfr iframe, .compose iframe') || !!document.querySelector('.dcp-wr-frame');
       if (!typing) { location.reload(); return; }
       const t = el('div', 'toast', '갤 미리보기가 새 판으로 바뀌었어요. 쓰던 글을 마친 뒤 F5 를 눌러 주세요.');
       wrap.append(t);
