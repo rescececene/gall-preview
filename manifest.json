@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "갤 미리보기 (베타)",
+  "description": "디시 갤러리 글 목록에서 댓글을 미리 보고, 새 글을 자동으로 불러와요.",
+  "version": "1.6.1",
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "갤 미리보기"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gall.dcinside.com/*"
+      ],
+      "js": [
+        "early.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://gall.dcinside.com/*"
+      ],
+      "css": [
+        "content.css",
+        "skin.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "fonts/PretendardVariable.woff2",
+        "fonts/Galmuri11.woff2",
+        "fonts/Galmuri11-Bold.woff2"
+      ],
+      "matches": [
+        "https://gall.dcinside.com/*"
+      ]
+    }
+  ],
+  "version_name": "1.6.1 베타"
+}

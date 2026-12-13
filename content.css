@@ -1,0 +1,151 @@
+/* 갤 미리보기 — 디시 화면에 직접 입히는 부분 (버튼·창은 content.js 안에 따로 있음) */
+@font-face {
+  font-family: "DCP Pretendard";
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DCP Galmuri";
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/Galmuri11.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "DCP Galmuri";
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/Galmuri11-Bold.woff2") format("woff2");
+  font-weight: 700;
+}
+
+:root { --dcp-ac: #5b6cff; --dcp-on: #fff; --dcp-act: #5b6cff; }
+
+/* 자동 새로고침으로 새로 들어온 글: 진한 바탕 + 굵은 띠 + NEW 딱지 */
+html.dcp-newmark tr.ub-content.dcp-new > td {
+  background: color-mix(in srgb, var(--dcp-ac) 22%, transparent) !important;
+  animation: dcp-in .45s ease-out;
+}
+html.dcp-newmark tr.ub-content.dcp-new > td:first-child { box-shadow: inset 6px 0 0 var(--dcp-ac); }
+html.dcp-newmark tr.ub-content.dcp-new > td.gall_tit::before {
+  content: "NEW";
+  display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 3px; vertical-align: 1px;
+  font: 800 11px/17px Arial, sans-serif; letter-spacing: .04em;
+  color: var(--dcp-on, #fff); background: var(--dcp-ac);
+}
+html.dcp-newmark tr.ub-content.dcp-new > td.gall_tit a:not(.reply_numbox) { font-weight: 700; }
+@keyframes dcp-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* 댓글이 달린 글은 댓글 수를 색으로 */
+html.dcp-mark tr.ub-content .reply_num { color: var(--dcp-act, var(--dcp-ac)) !important; font-weight: 700 !important; }
+
+/* ───────── 목록 안에 펼친 댓글 칸 ─────────
+   닉네임 · 내용 · 시각을 세 칸으로 맞추고, 댓글마다 가는 줄로 나눔. 글자색은 바탕과 따로 정해서 또렷하게. */
+tr.dcp-has-inline > td { border-bottom-color: transparent !important; }
+tr.dcp-inline > td {
+  padding: 0 !important;
+  text-align: left !important;
+  height: auto !important;
+  background: transparent !important;
+}
+.dcp-in {
+  --i-bg: #f8f9fc; --i-fg: #191c22; --i-sub: #6a7180; --i-dim: #9aa1ae; --i-line: #e4e7ee;
+  margin: 1px 14px 12px 0;
+  padding: 2px 16px;
+  border: 1px solid var(--i-line);
+  border-left: 4px solid var(--dcp-ac);
+  border-radius: 0 10px 10px 0;
+  background: var(--i-bg);
+  color: var(--i-fg);
+  font-family: "DCP Pretendard", "Malgun Gothic", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: -.01em;
+  text-align: left;
+  cursor: default;
+}
+html.dcp-dark .dcp-in { --i-bg: #22252d; --i-fg: #eceef3; --i-sub: #a6adbb; --i-dim: #7c8392; --i-line: #383c47; }
+.dcp-in.dcp-s { font-size: 13px; }
+.dcp-in.dcp-l { font-size: 16px; }
+
+.dcp-in-line {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) auto;
+  column-gap: 14px;
+  align-items: center;
+  padding: 5px 0;
+}
+.dcp-in.dcp-open .dcp-in-line { align-items: start; }
+.dcp-in.dcp-open .dcp-in-line.dcp-rep::before { top: 12px; margin-top: 0; }
+.dcp-in, .dcp-in * { box-sizing: border-box; }
+.dcp-in-line + .dcp-in-line { border-top: 1px solid var(--i-line); }
+.dcp-in-nm {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: .9em; font-weight: 700; color: var(--i-sub);
+}
+.dcp-in-nm i { font-style: normal; font-weight: 500; color: var(--i-dim); }
+.dcp-in-nm.dcp-op { color: var(--dcp-act, var(--dcp-ac)); }
+html.dcp-dark .dcp-in-nm.dcp-op { filter: brightness(1.45); }
+.dcp-in-line.dcp-rep { padding-left: 20px; position: relative; }
+.dcp-in-line.dcp-rep::before {
+  content: ""; position: absolute; left: 5px; top: 50%; margin-top: -8px; width: 8px; height: 8px;
+  border-left: 1.5px solid var(--i-dim); border-bottom: 1.5px solid var(--i-dim); border-radius: 0 0 0 3px;
+}
+.dcp-in-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--i-fg); }
+.dcp-in.dcp-open .dcp-in-tx { white-space: pre-wrap; overflow: visible; word-break: break-all; }
+/* 디시콘: 디시 쪽 모양 규칙이 끼어들지 못하게 크기 · 여백을 못 박음 */
+.dcp-in-tx img {
+  display: inline-block !important; height: 60px !important; width: auto !important; max-width: none !important;
+  margin: 1px 6px 1px 0 !important; padding: 0 !important; border: 0 !important; float: none !important;
+  vertical-align: middle !important; border-radius: 6px; background: none !important;
+}
+.dcp-in.dcp-open .dcp-in-tx img { height: 80px !important; }
+.dcp-in-tm { font-size: .82em; color: var(--i-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dcp-in-msg { padding: 9px 0; color: var(--i-sub); }
+.dcp-in-msg[hidden] { display: none; }
+
+/* 칸 아래 버튼 줄 */
+.dcp-in-acts { display: flex; gap: 6px; align-items: center; padding: 6px 0 7px; border-top: 1px solid var(--i-line); }
+.dcp-in-acts:first-child { border-top: 0; }
+.dcp-in-more {
+  display: inline-block; height: 26px; padding: 0 11px; border: 1px solid var(--i-line); border-radius: 13px;
+  background: transparent; cursor: pointer; text-decoration: none;
+  font: inherit; font-size: .86em; font-weight: 700; line-height: 24px; color: var(--i-sub);
+}
+.dcp-in-more:hover { border-color: var(--dcp-ac); color: var(--i-fg); }
+.dcp-in-more.dcp-main { border-color: var(--dcp-ac); background: var(--dcp-ac); color: var(--dcp-on, #fff); }
+
+/* 눌러 펼침: 댓글 수가 누르는 곳이라는 표시 */
+html.dcp-click tr.ub-content .reply_numbox { cursor: pointer; }
+html.dcp-click tr.ub-content .reply_num::after { content: " ▾"; font-size: .85em; }
+html.dcp-click tr.ub-content.dcp-has-inline .reply_num::after { content: " ▴"; }
+
+/* 댓글 쓰기 칸 (디시 글 화면의 댓글 영역이 들어옴) */
+.dcp-wr { margin: 0 -4px; padding: 8px 0 0; border-top: 1px solid var(--i-line); }
+.dcp-in-list:empty + .dcp-wr { border-top: 0; }
+.dcp-wr-frame { display: block; width: 100%; border: 1px solid var(--i-line); border-radius: 10px; background: #fff; margin: 0 0 2px; }
+.dcp-wr .dcp-in-acts { border-top: 0; }
+
+/* 눌러 펼친 글의 글 내용 · 짤 */
+.dcp-in-body { padding: 10px 0 12px; border-bottom: 1px solid var(--i-line); color: var(--i-fg); font-weight: 500; line-height: 1.75; word-break: break-all; }
+.dcp-in-body div { min-height: .5em; }
+.dcp-in-body :is(img, video) {
+  display: block !important; width: auto !important; height: auto !important; max-width: min(100%, 440px) !important; max-height: 380px !important;
+  margin: 6px 0 !important; padding: 0 !important; border: 0 !important; float: none !important; border-radius: 10px; background: none !important;
+}
+.dcp-in-body .dcp-more { color: var(--i-sub); font-size: .9em; }
+
+/* 새 화면(3단)이 떠 있는 동안: 디시 화면은 가려 두고 바깥 스크롤을 없앰 */
+html.dcp-app, html.dcp-app body { overflow: hidden !important; background: #313338 !important; }
+html.dcp-app body > *:not(#dcp-host) { display: none !important; }
+
+/* 새 화면이 뜨기 전: 디시 원래 화면이 비치지 않게 처음부터 가림 (early.js 가 붙이는 표시) */
+html.dcp-app-early { background: #313338 !important; }
+html.dcp-app-early body { visibility: hidden !important; }
+html.dcp-app-early #dcp-host { visibility: visible !important; }
+
+/* 눌러 펼친 글 속 영상 */
+.dcp-in-body .dcp-vid { display: block; width: min(100%, 640px); aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 10px; margin: 8px 0; background: #000; width: min(100%, 440px); }
+.dcp-in-body .dcp-vidbtn { display: inline-flex; align-items: center; gap: 8px; height: 40px; margin: 6px 0; padding: 0 16px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; background: var(--i-bg); color: var(--i-fg); border: 1px solid var(--i-line); font-family: inherit; }
+.dcp-in-body .dcp-vidbtn small { font-size: .85em; font-weight: 500; color: var(--i-sub); }
+
+/* 새 화면을 밝은 바탕으로 쓸 때 */
+html.dcp-app-light.dcp-app, html.dcp-app-light.dcp-app body, html.dcp-app-light.dcp-app-early { background: #fff !important; }

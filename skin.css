@@ -1,0 +1,236 @@
+/* 갤 미리보기 — 디시 화면 꾸미기 ('또렷한 목록')
+   html 에 dcp-skin 이 붙었을 때만 적용. 넓게 = dcp-wide, 어둡게 = dcp-skin-dark.
+   생각: 디시의 남색은 남기고, 글 제목을 굵고 크게, 나머지 칸은 조용하게.
+         댓글 수는 알약 딱지로 바꾸고 댓글이 많을수록 뜨거운 색(회색 → 남색 → 주황 → 분홍)으로. */
+html.dcp-skin {
+  --k-ink: #15171c; --k-sub: #6c7381; --k-dim: #a3a9b6; --k-bg: #eff1f6; --k-card: #ffffff; --k-line: #eceef3; --k-soft: #f5f6fa;
+  --k-ac: #3a48d6; --k-ac-soft: #e6e9ff; --k-warm: #ff9a1f; --k-warm-soft: #fff0d6; --k-hot: #ff3d68;
+  --k-font: "DCP Pretendard", "Malgun Gothic", "맑은 고딕", sans-serif;
+}
+html.dcp-skin.dcp-skin-dark {
+  --k-ink: #eef0f5; --k-sub: #9aa1b0; --k-dim: #6b7281; --k-bg: #111318; --k-card: #1b1e25; --k-line: #2a2e38; --k-soft: #232730;
+  --k-ac: #8090ff; --k-ac-soft: #2a3160; --k-warm: #ffb14a; --k-warm-soft: #4a3512; --k-hot: #ff5c80;
+}
+
+/* ── 바탕 · 글꼴 ── */
+html.dcp-skin, html.dcp-skin body { background: var(--k-bg) !important; }
+html.dcp-skin body, html.dcp-skin body :is(div, p, span, a, b, strong, em, li, td, th, h1, h2, h3, h4, input, button, select, textarea, label, dt, dd) {
+  font-family: var(--k-font) !important; letter-spacing: -.012em;
+}
+html.dcp-skin body { color: var(--k-ink); -webkit-font-smoothing: antialiased; }
+html.dcp-skin :is(.dcwrap, .wrap_inner, #container, .left_content, .left_content > article, .left_content > header, .page_head, .list_array_option, #bottom_listwrap) { background: transparent !important; }
+
+/* ── 광고 자리 ── */
+html.dcp-noad :is(.stickyunit_rail, .rightbanner1, ins.adsbygoogle, #hdline_ban, .adv_wrap, .ad_bottom_list) { display: none !important; }
+html.dcp-noad ul.cmt_list > li:has(.comment_dory), html.dcp-noad ul.cmt_list > li.dory { display: none !important; }
+html.dcp-skin .dc_all { display: none !important; }   /* 맨 아래 갤러리 전체 목록 */
+
+/* ── 맨 위: 로고 · 검색 ── */
+html.dcp-skin .dcheader { background: var(--k-card) !important; height: 68px !important; border: 0 !important; }
+html.dcp-skin .dchead { height: 68px !important; }
+html.dcp-skin .dclogo { top: 22px !important; }
+html.dcp-skin #search_wrap { top: 12px !important; width: 318px !important; }
+html.dcp-skin #search_wrap :is(form, fieldset, .top_search) { width: 318px !important; }
+html.dcp-skin .top_search .inner_search { width: 262px !important; }
+html.dcp-skin .top_search .in_keyword { width: 240px !important; padding-left: 16px !important; }
+html.dcp-skin .top_search { border: 0 !important; background: var(--k-soft) !important; border-radius: 14px !important; overflow: hidden; height: 44px !important; }
+html.dcp-skin .top_search .inner_search, html.dcp-skin .top_search .in_keyword { background: transparent !important; border: 0 !important; height: 44px !important; color: var(--k-ink) !important; font-size: 15px !important; font-weight: 500; }
+html.dcp-skin .top_search .in_keyword::placeholder { color: var(--k-dim); }
+html.dcp-skin .top_search .bnt_search { background-color: var(--k-ac) !important; border-radius: 12px !important; margin: 3px !important; height: 38px !important; }
+html.dcp-skin .area_links { top: 26px !important; }
+html.dcp-skin .area_links a { color: var(--k-sub) !important; font-size: 12.5px !important; }
+html.dcp-skin .area_links li { background: none !important; padding: 0 7px !important; }
+html.dcp-skin .area_links .btn_user_data { color: var(--k-ink) !important; font-weight: 700 !important; }
+html.dcp-skin .area_links :is(.btn_top_loginout, .btn_logout) { background: var(--k-soft) !important; color: var(--k-ink) !important; border: 0 !important; border-radius: 9px !important; padding: 3px 9px !important; }
+
+/* ── 메뉴 줄: 남색 띠 대신 흰 줄 ── */
+html.dcp-skin .gnb_bar { background: var(--k-card) !important; border-top: 1px solid var(--k-line) !important; border-bottom: 0 !important; height: 46px !important; box-shadow: 0 1px 0 var(--k-line); }
+html.dcp-skin .gnb_list li a { color: var(--k-sub) !important; font-size: 15px !important; font-weight: 700 !important; }
+html.dcp-skin .gnb_list li a.on, html.dcp-skin .gnb_list li.on a { color: var(--k-ac) !important; }
+html.dcp-skin .gnb_list li a:hover { color: var(--k-ink) !important; }
+html.dcp-skin .gall_exposure, html.dcp-skin .gall_exposure * { color: var(--k-dim) !important; font-size: 12.5px !important; font-weight: 500 !important; }
+html.dcp-skin .gall_exposure .num { color: var(--k-sub) !important; font-weight: 700 !important; }
+
+/* ── 최근 방문: 알약 ── */
+html.dcp-skin :is(#visit_history, .visit_bookmark, .newvisit_history, .newvisit_box, .newvisit_list) { background: transparent !important; border: 0 !important; }
+html.dcp-skin .newvisit_history { height: 44px !important; margin-top: 10px; }
+html.dcp-skin #visit_history * { border-color: transparent !important; }
+html.dcp-skin .newvisit_history .tit { color: var(--k-dim) !important; font-size: 12.5px !important; font-weight: 700 !important; background: none !important; }
+html.dcp-skin .newvisit_list li { margin-right: 6px !important; padding: 0 !important; background: none !important; }
+html.dcp-skin .newvisit_list li a { display: inline-block; height: 28px !important; line-height: 28px !important; padding: 0 12px !important; border-radius: 14px;
+  background: var(--k-card); color: var(--k-sub) !important; font-size: 12.5px !important; font-weight: 600 !important; }
+html.dcp-skin .newvisit_list li a:hover { color: var(--k-ink) !important; text-decoration: none !important; }
+html.dcp-skin .newvisit_history :is(.btn_open, .vst_btn, .bnt_newvisit_more) { color: var(--k-dim) !important; }
+
+/* ── 갤러리 이름 ── */
+html.dcp-skin .page_head { height: auto !important; padding: 14px 0 10px !important; border: 0 !important; }
+html.dcp-skin .page_head h2 a { color: var(--k-ink) !important; font-size: 30px !important; font-weight: 800 !important; letter-spacing: -.035em !important; line-height: 1.2 !important; }
+html.dcp-skin .page_head .gall_issuebox { padding-top: 14px !important; }
+html.dcp-skin .page_head .gall_issuebox button { color: var(--k-sub) !important; font-size: 12.5px !important; font-weight: 600 !important; background: none !important; padding: 0 8px !important; }
+html.dcp-skin:not(.dcp-intro) .issue_wrap { display: none !important; }   /* 갤러리 소개 · 매니저 목록 · 순위 칸 */
+
+/* ── 탭 · 말머리 · 글쓰기 ── */
+html.dcp-skin .list_array_option { height: 40px !important; margin: 2px 0 12px !important; }
+html.dcp-skin .array_tab { float: left !important; display: flex !important; gap: 2px; padding: 3px; border-radius: 13px; background: var(--k-card); height: 40px; width: auto !important; box-sizing: border-box; margin-right: 10px !important; }
+html.dcp-skin .array_tab button { float: none !important; width: auto !important; height: 34px !important; margin: 0 !important; padding: 0 13px !important; border: 0 !important; border-radius: 10px !important;
+  background: transparent !important; color: var(--k-sub) !important; font-size: 14px !important; font-weight: 700 !important; }
+html.dcp-skin .array_tab button.on { background: var(--k-ink) !important; color: var(--k-card) !important; }
+html.dcp-skin .list_array_option .center_box { float: left !important; height: 40px !important; padding: 4px 0 0 !important; width: auto !important; max-width: 452px; overflow: hidden; }
+html.dcp-skin .list_array_option .center_box .inner, html.dcp-skin .list_array_option .center_box ul { width: auto !important; padding: 0 !important; margin: 0 !important; height: 32px !important; }
+html.dcp-skin .list_array_option .center_box li { margin: 0 3px 0 0 !important; padding: 0 !important; background: none !important; height: 32px !important; }
+html.dcp-skin .list_array_option .center_box li a { display: inline-block; height: 32px !important; line-height: 32px !important; padding: 0 9px !important; border-radius: 16px;
+  color: var(--k-sub) !important; font-size: 13.5px !important; font-weight: 600 !important; }
+html.dcp-skin .list_array_option .center_box li a:hover { background: var(--k-card); color: var(--k-ink) !important; text-decoration: none !important; }
+html.dcp-skin .list_array_option .center_box li a.on, html.dcp-skin .list_array_option .center_box li.on a { background: var(--k-ac-soft); color: var(--k-ac) !important; font-weight: 700 !important; }
+html.dcp-skin .list_array_option .right_box { float: right !important; width: auto !important; padding: 5px 0 0 !important; margin: 0 !important; }
+html.dcp-skin .list_array_option .output_array { margin: 0 !important; padding: 0 !important; }
+html.dcp-skin .output_array .select_area { border: 0 !important; background: var(--k-card) !important; border-radius: 10px !important; height: 30px !important; }
+html.dcp-skin .output_array .select_area a { color: var(--k-sub) !important; line-height: 30px !important; font-weight: 600 !important; }
+html.dcp-skin .switch_btnbox .btn_write, html.dcp-skin #btn_write, html.dcp-skin .btn_blue.write {
+  background: var(--k-ac) !important; border: 0 !important; border-radius: 10px !important; color: #fff !important; font-weight: 700 !important; height: 30px !important; line-height: 30px !important; }
+
+/* ── 글 목록: 한 장의 판 ── */
+html.dcp-skin .gall_listwrap { background: var(--k-card); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(20, 24, 40, .04), 0 10px 30px rgba(20, 24, 40, .05); }
+html.dcp-skin table.gall_list { border: 0 !important; background: transparent !important; }
+html.dcp-skin table.gall_list th { height: 40px !important; border: 0 !important; border-bottom: 1px solid var(--k-line) !important; background: transparent !important;
+  color: var(--k-dim) !important; font-size: 12px !important; font-weight: 600 !important; }
+html.dcp-skin table.gall_list td { height: 44px !important; padding: 0 4px !important; border: 0 !important; border-bottom: 1px solid var(--k-line) !important; background: transparent !important;
+  color: var(--k-sub) !important; font-size: 12.5px !important; vertical-align: middle !important; }
+html.dcp-skin table.gall_list tbody tr:last-child td { border-bottom: 0 !important; }
+html.dcp-skin table.gall_list tr.ub-content:hover td { background: var(--k-soft) !important; }
+
+html.dcp-skin td.gall_num { color: var(--k-dim) !important; font-size: 11.5px !important; font-variant-numeric: tabular-nums; }
+html.dcp-skin td.gall_subject { color: var(--k-sub) !important; font-size: 12px !important; font-weight: 600 !important; }
+html.dcp-skin td.gall_subject b { font-weight: 700 !important; color: inherit !important; }
+
+/* 제목: 이 화면의 주인공 */
+html.dcp-skin td.gall_tit { padding-left: 10px !important; }
+html.dcp-skin td.gall_tit > a:not(.reply_numbox) { color: var(--k-ink) !important; font-size: 15px !important; font-weight: 600 !important; letter-spacing: -.02em !important; }
+html.dcp-skin td.gall_tit > a:not(.reply_numbox):visited { color: var(--k-dim) !important; }
+html.dcp-skin td.gall_tit > a:not(.reply_numbox):hover { text-decoration: none !important; color: var(--k-ac) !important; }
+html.dcp-skin td.gall_tit > a b { font-weight: 700 !important; }
+html.dcp-skin td.gall_tit .icon_img { vertical-align: -3px !important; margin-right: 5px !important; opacity: .8; }
+
+/* 댓글 수: 알약 딱지 · 많을수록 뜨거운 색 */
+html.dcp-skin td.gall_tit > a { vertical-align: middle !important; }
+html.dcp-skin td.gall_tit .reply_numbox { display: inline-block !important; margin-left: 6px !important; text-decoration: none !important; vertical-align: middle !important; line-height: 20px !important; height: 20px !important; }
+html.dcp-skin td.gall_tit .reply_num { display: inline-block; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 10px; box-sizing: border-box;
+  background: var(--k-soft); color: var(--k-sub) !important; font-size: 0 !important; line-height: 20px !important; text-align: center; font-weight: 700 !important; }
+html.dcp-skin td.gall_tit .reply_num::before { content: attr(data-dcp-n); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+html.dcp-skin td.gall_tit .reply_num:not([data-dcp-n]) { font-size: 11.5px !important; }   /* 표시가 아직 안 붙은 줄은 원래 글자 그대로 */
+html.dcp-skin.dcp-heat tr[data-dcp-heat="1"] .reply_num { background: var(--k-ac-soft); color: var(--k-ac) !important; }
+html.dcp-skin.dcp-heat tr[data-dcp-heat="2"] .reply_num { background: var(--k-warm-soft); color: var(--k-warm) !important; }
+html.dcp-skin.dcp-heat:not(.dcp-skin-dark) tr[data-dcp-heat="2"] .reply_num { color: #b86200 !important; }
+html.dcp-skin.dcp-heat tr[data-dcp-heat="3"] .reply_num { background: var(--k-hot); color: #fff !important; }
+html.dcp-skin.dcp-click td.gall_tit .reply_num::after { font-size: 9px !important; }
+
+/* 글쓴이 · 날짜 · 조회 · 추천: 조용하게 */
+html.dcp-skin td.gall_writer { font-size: 13px !important; color: var(--k-sub) !important; }
+html.dcp-skin td.gall_writer :is(.nickname, .nickname em, b) { color: var(--k-ink) !important; font-weight: 600 !important; font-style: normal !important; font-size: 13px !important; }
+html.dcp-skin td.gall_writer .ip { color: var(--k-dim) !important; font-size: 11.5px !important; font-weight: 400 !important; }
+html.dcp-skin td.gall_writer[data-ip]:not([data-ip=""]) :is(.nickname, .nickname em) { color: var(--k-sub) !important; font-weight: 500 !important; }
+html.dcp-skin :is(td.gall_date, td.gall_count, td.gall_recommend) { font-variant-numeric: tabular-nums; }
+html.dcp-skin td.gall_recommend { color: var(--k-dim) !important; }
+html.dcp-skin tr.us-post:not([data-type="icon_notice"])[data-dcp-rec="1"] td.gall_recommend { color: var(--k-ac) !important; font-weight: 700 !important; }
+html.dcp-skin tr.us-post:not([data-type="icon_notice"])[data-dcp-rec="2"] td.gall_recommend { color: var(--k-hot) !important; font-weight: 800 !important; }
+
+/* 공지 · 설문 · 광고 줄: 한 톤 낮춰서 본문 글과 구분 */
+html.dcp-skin tr.ub-content:is([data-type="icon_notice"], :not(.us-post)) td { background: var(--k-soft) !important; height: 36px !important; }
+html.dcp-skin tr.ub-content:is([data-type="icon_notice"], :not(.us-post)) td.gall_tit > a:not(.reply_numbox) { font-size: 13.5px !important; font-weight: 600 !important; color: var(--k-sub) !important; }
+html.dcp-skin tr.ub-content:is([data-type="icon_notice"], :not(.us-post)) td.gall_subject { color: var(--k-ac) !important; }
+html.dcp-skin tr.ub-content:is([data-type="icon_notice"], :not(.us-post)) td.gall_writer :is(.nickname, .nickname em, b) { color: var(--k-sub) !important; font-weight: 500 !important; }
+
+/* ── 아래: 버튼 · 쪽 번호 · 검색 ── */
+html.dcp-skin .list_bottom_btnbox { margin-top: 14px !important; }
+html.dcp-skin .list_bottom_btnbox button { height: 36px !important; border: 0 !important; border-radius: 11px !important; font-size: 13.5px !important; font-weight: 700 !important; }
+html.dcp-skin .list_bottom_btnbox .btn_blue { background: var(--k-ink) !important; color: var(--k-card) !important; }
+html.dcp-skin .list_bottom_btnbox .btn_white { background: var(--k-card) !important; color: var(--k-sub) !important; }
+html.dcp-skin .list_bottom_btnbox #btn_write { background: var(--k-ac) !important; color: #fff !important; }
+html.dcp-skin .bottom_paging_box :is(a, em) { display: inline-block; min-width: 32px; height: 32px !important; line-height: 32px !important; padding: 0 6px !important; margin: 0 1px !important; border-radius: 10px;
+  color: var(--k-sub) !important; font-size: 13.5px !important; font-weight: 600 !important; font-style: normal; text-decoration: none !important; box-sizing: border-box; }
+html.dcp-skin .bottom_paging_box em { background: var(--k-ink); color: var(--k-card) !important; }
+html.dcp-skin .bottom_paging_box a:hover { background: var(--k-card); color: var(--k-ink) !important; }
+html.dcp-skin .buttom_search_wrap :is(.select_box, .bottom_search, .inner_search) { border: 0 !important; background: var(--k-card) !important; border-radius: 12px !important; }
+html.dcp-skin .buttom_search_wrap .in_keyword { background: transparent !important; color: var(--k-ink) !important; }
+html.dcp-skin .buttom_search_wrap .bnt_search { background-color: var(--k-ac) !important; border-radius: 10px !important; }
+
+/* ── 오른쪽 칸: 테두리 없는 판으로 ── */
+html.dcp-skin .right_content :is(.login_box, .content_box) { border: 0 !important; background: var(--k-card) !important; border-radius: 16px !important; overflow: hidden; }
+html.dcp-skin .right_content .login_box * { border-color: var(--k-line) !important; }
+html.dcp-skin .right_content .content_box header { border-bottom: 1px solid var(--k-line) !important; }
+html.dcp-skin .right_content .content_box :is(h3, h3 a, .tit) { color: var(--k-ink) !important; font-weight: 800 !important; font-size: 14.5px !important; }
+html.dcp-skin .right_content .content_box a { color: var(--k-sub) !important; }
+html.dcp-skin .right_content .content_box a:hover { color: var(--k-ink) !important; }
+html.dcp-skin .right_content .content_box img { border-radius: 8px; }
+
+/* 넓게: 오른쪽 칸을 접고 목록을 화면 폭 가득 */
+html.dcp-skin.dcp-wide .right_content { display: none !important; }
+html.dcp-skin.dcp-wide .left_content { width: 100% !important; float: none !important; }
+
+/* ── 맨 아래 ── */
+html.dcp-skin .dcfoot { background: transparent !important; border: 0 !important; }
+html.dcp-skin .dcfoot * { color: var(--k-dim) !important; }
+
+/* ───────── 글 화면 ───────── */
+html.dcp-skin .view_content_wrap { background: var(--k-card); border-radius: 18px; padding: 28px 32px 24px !important; box-sizing: border-box;
+  box-shadow: 0 1px 2px rgba(20, 24, 40, .04), 0 10px 30px rgba(20, 24, 40, .05); }
+html.dcp-skin .gallview_head { border: 0 !important; border-bottom: 1px solid var(--k-line) !important; padding: 0 0 16px !important; height: auto !important; }
+html.dcp-skin .gallview_head .title { height: auto !important; margin: 0 0 12px !important; line-height: 1.35 !important; }
+html.dcp-skin .gallview_head .title_headtext { color: var(--k-ac) !important; font-size: 14px !important; font-weight: 700 !important; vertical-align: 4px; margin-right: 4px; }
+html.dcp-skin .gallview_head .title_subject { color: var(--k-ink) !important; font-size: 25px !important; font-weight: 800 !important; letter-spacing: -.035em !important; }
+html.dcp-skin .gallview_head .gall_writer :is(.nickname, .nickname em) { color: var(--k-ink) !important; font-size: 13.5px !important; font-weight: 700 !important; }
+html.dcp-skin .gallview_head :is(.gall_date, .gall_count, .gall_reply_num, .ip) { color: var(--k-sub) !important; font-size: 12.5px !important; font-variant-numeric: tabular-nums; }
+html.dcp-skin .gallview_head .gall_comment { background: var(--k-soft) !important; border: 0 !important; border-radius: 12px !important; padding: 2px 10px !important; }
+html.dcp-skin .gallview_head .gall_comment a { color: var(--k-ink) !important; font-weight: 700 !important; }
+html.dcp-skin .gallview_contents { padding-top: 24px !important; }
+html.dcp-skin .write_div { font-size: 16px; line-height: 1.8; color: var(--k-ink); }
+html.dcp-skin .write_div :is(p, div, span) { font-size: 16px; line-height: 1.8; }
+html.dcp-skin .write_div img { border-radius: 10px; }
+
+/* 추천 · 비추천 */
+html.dcp-skin .btn_recommend_box { border: 0 !important; background: var(--k-soft) !important; border-radius: 18px !important; overflow: hidden; }
+html.dcp-skin .btn_recommend_box * { border-color: var(--k-line) !important; }
+html.dcp-skin .recom_bottom_box { background: transparent !important; }
+html.dcp-skin .recom_bottom_box button { color: var(--k-sub) !important; font-weight: 600 !important; }
+html.dcp-skin .up_num { color: var(--k-hot) !important; font-size: 20px !important; font-weight: 800 !important; }
+html.dcp-skin .down_num { color: var(--k-sub) !important; font-size: 20px !important; font-weight: 800 !important; }
+
+/* 댓글 */
+html.dcp-skin .view_comment { background: var(--k-card); border-radius: 18px; padding: 10px 32px 26px !important; margin-top: 14px !important; box-sizing: border-box;
+  box-shadow: 0 1px 2px rgba(20, 24, 40, .04), 0 10px 30px rgba(20, 24, 40, .05); }
+html.dcp-skin .comment_count { height: auto !important; padding: 14px 0 12px !important; border: 0 !important; }
+html.dcp-skin .comment_count .num_box { color: var(--k-ink) !important; font-size: 17px !important; font-weight: 800 !important; }
+html.dcp-skin .comment_count .num_box em { color: var(--k-ac) !important; font-style: normal; }
+html.dcp-skin .comment_count :is(.comment_sort, .comment_sort *, .fr, .fr *) { color: var(--k-sub) !important; }
+html.dcp-skin .comment_box { border: 0 !important; border-top: 1px solid var(--k-line) !important; }
+html.dcp-skin ul.cmt_list > li { border: 0 !important; border-bottom: 1px solid var(--k-line) !important; background: transparent !important; }
+html.dcp-skin .cmt_info, html.dcp-skin .reply_info { padding-top: 11px !important; padding-bottom: 11px !important; }
+html.dcp-skin .cmt_info .cmt_txtbox { width: 740px !important; }
+html.dcp-skin .reply_info .cmt_txtbox { width: 690px !important; }
+html.dcp-skin .cmt_nickbox :is(.nickname, .nickname em) { color: var(--k-ink) !important; font-size: 13px !important; font-weight: 700 !important; font-style: normal; }
+html.dcp-skin .cmt_nickbox .ip { color: var(--k-dim) !important; font-weight: 400 !important; font-size: 11.5px !important; }
+html.dcp-skin .usertxt { color: var(--k-ink) !important; font-size: 14.5px !important; line-height: 1.6 !important; }
+html.dcp-skin .date_time { color: var(--k-dim) !important; font-size: 12px !important; font-variant-numeric: tabular-nums; }
+html.dcp-skin .reply_box { background: var(--k-soft) !important; border: 0 !important; border-radius: 14px !important; margin-bottom: 10px !important; width: auto !important; }
+html.dcp-skin .reply_list { width: auto !important; }
+html.dcp-skin .reply_list > li { border-color: var(--k-line) !important; background: transparent !important; }
+html.dcp-skin .btn_cmt_delete { color: var(--k-dim) !important; }
+
+/* 댓글 쓰기 */
+html.dcp-skin .cmt_write_box { border: 0 !important; background: var(--k-soft) !important; border-radius: 16px !important; padding: 16px !important; margin-top: 16px !important; }
+html.dcp-skin .cmt_write_box :is(.cmt_write, textarea) { border: 0 !important; background: var(--k-card) !important; border-radius: 12px !important; color: var(--k-ink) !important; }
+html.dcp-skin .cmt_write_box textarea { font-size: 14.5px !important; line-height: 1.6 !important; }
+html.dcp-skin .cmt_write_box .cmt_textarea_label { color: var(--k-dim) !important; }
+html.dcp-skin .cmt_write_box .user_info_input { border: 0 !important; background: var(--k-card) !important; border-radius: 10px !important; }
+html.dcp-skin .cmt_write_box .user_info_input :is(label, input) { color: var(--k-ink) !important; font-weight: 700 !important; }
+html.dcp-skin .cmt_cont_bottm .btn_white { border: 0 !important; background: var(--k-card) !important; border-radius: 10px !important; color: var(--k-sub) !important; font-weight: 600 !important; height: 32px !important; }
+html.dcp-skin .cmt_cont_bottm .repley_add { border: 0 !important; background: var(--k-ac) !important; border-radius: 10px !important; color: #fff !important; font-weight: 700 !important; height: 32px !important; padding: 0 18px !important; }
+html.dcp-skin .view_bottom_btnbox { margin-top: 16px !important; }
+html.dcp-skin .view_bottom_btnbox button { height: 36px !important; border: 0 !important; border-radius: 11px !important; font-size: 13.5px !important; font-weight: 700 !important; }
+html.dcp-skin .view_bottom_btnbox .btn_blue { background: var(--k-ink) !important; color: var(--k-card) !important; }
+html.dcp-skin .view_bottom_btnbox .btn_white { background: var(--k-card) !important; color: var(--k-sub) !important; }
+html.dcp-skin .view_bottom_btnbox .btn_blue.write { background: var(--k-ac) !important; color: #fff !important; }
+
+/* 확장이 끼워 넣는 펼친 댓글 줄: 목록 줄 규칙(높이 · 밑줄)이 따라붙지 않게 */
+html.dcp-skin table.gall_list tr.dcp-inline > td { height: auto !important; padding: 0 !important; }
+html.dcp-skin table.gall_list tr.dcp-has-inline > td { border-bottom-color: transparent !important; }
