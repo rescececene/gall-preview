@@ -1,6 +1,8 @@
 # 갤 미리보기 (베타)
 
-> 지금 판: **1.6.1 베타** — 시험판이라 안 되는 곳이 있을 수 있습니다. 받는 곳은 오른쪽 **Releases** 입니다.
+> 지금 판: **1.6.1 베타** — 시험판이라 안 되는 곳이 있을 수 있습니다.
+
+### [받으러 가기 → github.com/rescececene/gall-preview/releases](https://github.com/rescececene/gall-preview/releases)
 
 디시인사이드 갤러리 글 목록을 3단 화면으로 바꿔 주는 크롬 확장 프로그램입니다.
 왼쪽에 갤러리 목록, 가운데에 글 목록, 오른쪽에 글과 댓글이 한 화면에 나옵니다.
@@ -30,7 +32,7 @@
 
 ## 넣는 법
 
-1. 오른쪽 `Releases`에서 zip 파일을 받아서 압축을 풉니다. 푼 폴더는 지우지 않을 곳에 둡니다.
+1. [받는 곳(Releases)](https://github.com/rescececene/gall-preview/releases)에서 zip 파일을 받아서 압축을 풉니다. 푼 폴더는 지우지 않을 곳에 둡니다.
 2. 크롬 주소창에 `chrome://extensions`를 입력합니다.
 3. 오른쪽 위 `개발자 모드`를 켭니다.
 4. `압축해제된 확장 프로그램을 로드합니다`를 누르고 푼 폴더를 고릅니다.
@@ -46,12 +48,13 @@
 - 내 크롬 안에만 저장하는 것은 설정과, 읽은 글 표시를 위한 글 번호(갤러리마다 최근 400개)입니다.
 - 남의 글과 댓글에 섞인 코드는 실행되지 않고, 그림과 영상은 디시 서버와 유튜브 주소만 불러옵니다.
 - 코드는 이 저장소에 전부 공개되어 있습니다. 압축하거나 알아보기 어렵게 바꾼 파일이 없습니다.
-- 백신 검사 결과와 파일 지문 값(SHA-256)은 `Releases`의 설명에 적어 둡니다.
+- 백신 검사 결과와 파일 지문 값(SHA-256)은 [Releases](https://github.com/rescececene/gall-preview/releases)의 설명과 `검사결과.txt`에 적어 둡니다.
+- 바이러스토탈에서 백신 63곳이 검사했고, 악성으로 본 곳은 0곳입니다(2026-12-13 확인). [결과 보기](https://www.virustotal.com/gui/file/2084bb18994a321fe251db3d95a26bf5b3fa7667fa3429227b0ab3ee339a56d3)
 
 ## 공식 배포처와 수정 금지
 
-- 이 프로그램을 받을 수 있는 곳은 이 저장소의 `Releases` 한 곳뿐입니다. 다른 곳에서 받은 파일은 제가 만든 것이 아닐 수 있습니다.
-- 받은 파일이 진짜인지는 `Releases` 설명에 적힌 지문 값(SHA-256)과 견주어 확인할 수 있습니다. 한 글자라도 바뀐 파일은 값이 달라집니다.
+- 이 프로그램을 받을 수 있는 곳은 [이 저장소의 Releases](https://github.com/rescececene/gall-preview/releases) 한 곳뿐입니다. 다른 곳에서 받은 파일은 제가 만든 것이 아닐 수 있습니다.
+- 받은 파일이 진짜인지는 [Releases](https://github.com/rescececene/gall-preview/releases) 설명에 적힌 지문 값(SHA-256)과 견주어 확인할 수 있습니다. 한 글자라도 바뀐 파일은 값이 달라집니다.
 - 코드를 읽는 것은 자유입니다. 다만 **고치는 것, 고친 것을 나눠 주는 것, 다른 곳에 다시 올리는 것은 허락하지 않습니다.** 자세한 내용은 `수정_금지_안내.txt`에 있습니다.
 - 글꼴(Pretendard, Galmuri11)은 이 조건과 따로, 각 글꼴의 라이선스를 따릅니다.
 
@@ -73,3 +76,4 @@ Pretendard와 Galmuri11을 씁니다. 둘 다 SIL Open Font License 1.1이고, �
 <img src="docs/intro-3.png" width="420">
 <img src="docs/intro-4.png" width="420">
 <img src="docs/intro-5.png" width="420">
+<img src="docs/intro-6.png" width="420">
