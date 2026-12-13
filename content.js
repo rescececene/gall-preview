@@ -1089,7 +1089,8 @@
     if (adds.length) countNew();
     if (appEl) {
       renderList();
-      if (adds.length) { if (S.follow) pushFollow(adds.map((fr) => fr.dataset.no)); else pushPeek(adds.map((fr) => fr.dataset.no)); }
+      const news = adds.map((fr) => fr.dataset.no).filter((n) => { if (!fltOn()) return true; const r = rows().find((x) => x.dataset.no === n); return !!r && passFlt(rowData(r)); });
+      if (news.length) { if (S.follow) pushFollow(news); else pushPeek(news); }
       const cur = appSel && rows().find((r) => r.dataset.no === appSel);
       if (S.liveCmt && cur && openReload && cmtCount(cur) !== openRowCnt) openReload(); // 읽고 있는 글에 댓글이 늘었으면 같이 고침
     }
@@ -1125,6 +1126,7 @@
     tv: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M10.5 9.8v4.4l3.8-2.2-3.8-2.2z"/></svg>',
     swap: '<svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>',
     next: '<svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6V6z"/><path d="M18 6v12"/></svg>',
+    funnel: '<svg viewBox="0 0 24 24"><path d="M4 6h16l-6.2 7.2V18l-3.6 2v-6.8L4 6z"/></svg>',
     pic: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3.5 3 2.5-2 4 3.5"/></svg>',
     fold: '<svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5L12 5.5l6 6"/></svg>',
@@ -1135,6 +1137,17 @@
   const hueOf = (t) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
   let appEl = null, appSel = null, appNoticeOpen = false;
   const knownNos = new Set(); // 목록에 한 번이라도 그린 글 번호
+  // 걸러 보기: 고른 말머리(탭)의 글만 · 짤 있는 글만. 갤러리마다 이 브라우저에 기억해 둠.
+  const FLT_KEY = 'dcp-flt-' + GALL;
+  let flt = { heads: [], pic: false }, fltOpen = false;
+  try {
+    const v = JSON.parse(localStorage.getItem(FLT_KEY) || 'null');
+    if (v && Array.isArray(v.heads)) flt = { heads: v.heads.filter((h) => typeof h === 'string' && h.length <= 40).slice(0, 30), pic: !!v.pic };
+  } catch (e) { /* 적어 둔 것이 없거나 깨졌으면 전체 보기 */ }
+  const fltOn = () => flt.heads.length > 0 || flt.pic;
+  const hasPic = (d) => /pic|img|movie/.test(d.type);
+  const passFlt = (d) => (!flt.heads.length || flt.heads.includes(d.head || '')) && (!flt.pic || hasPic(d));
+  const saveFlt = () => { try { if (fltOn()) localStorage.setItem(FLT_KEY, JSON.stringify(flt)); else localStorage.removeItem(FLT_KEY); } catch (e) { /* 못 적어도 이번 화면에서는 됨 */ } };
   let readMap = {};   // 글 번호 -> 읽었을 때의 댓글 수 (이 갤러리 것)
   let readTimer = 0;
   const markRead = (no, cnt) => {
@@ -1248,6 +1261,24 @@
     .app .pulse i { width: 6px; height: 6px; border-radius: 50%; background: #23a55a; box-shadow: 0 0 0 3px rgba(35, 165, 90, .18); }
     .app .pulse b { color: var(--s); font-weight: 700; }
     .app .pulse kbd { margin-left: auto; font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--b3); color: var(--s); }
+    .app .fbar { position: relative; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px 16px; }
+    .app .fbar .fbtn { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 9px; border-radius: 13px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 700; }
+    .app .fbar .fbtn:hover { color: var(--f0); }
+    .app .fbar .fbtn .ic { width: 13px; height: 13px; }
+    .app .fbar.on .fbtn { background: var(--a); color: #fff; }
+    .app .fbar .ftag { height: 26px; padding: 0 9px; border-radius: 13px; background: var(--p1b); color: var(--p1f); font-size: 12.5px; font-weight: 700; line-height: 26px; }
+    .app .fbar .fcnt { font-size: 12px; color: var(--d); }
+    .app .fbar .fclr { margin-left: auto; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--s); font-size: 12.5px; font-weight: 700; }
+    .app .fbar .fclr:hover { background: var(--b3); color: var(--f0); }
+    .app .fpop { position: absolute; left: 12px; right: 12px; top: 32px; z-index: 3; padding: 12px 12px 10px; border-radius: 12px; background: var(--b0); box-shadow: 0 16px 40px rgba(0, 0, 0, .45), 0 0 0 1px var(--ln); }
+    .app .fpop h6 { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--d); }
+    .app .fpop .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .app .fpop .opts button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 700; }
+    .app .fpop .opts button:hover { color: var(--f0); }
+    .app .fpop .opts button small { font-size: 11.5px; font-weight: 600; color: var(--d); }
+    .app .fpop .opts button.on { background: var(--a); color: #fff; }
+    .app .fpop .opts button.on small { color: #dfe2ff; }
+    .app .fpop p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--d); }
     .app .r.seen .t { color: var(--seen); font-weight: 500; }
     .app .r.seen.on .t { color: var(--f0); }
     .app.no-seen .r.seen .t { color: var(--f2); font-weight: 600; }
@@ -1524,7 +1555,7 @@
   function renderList() {
     if (!appEl) return;
     const all = rows().map(rowData).filter((d) => d.href);
-    const notices = all.filter((d) => d.notice), posts = all.filter((d) => !d.notice);
+    const notices = all.filter((d) => d.notice), every = all.filter((d) => !d.notice), posts = fltOn() ? every.filter(passFlt) : every;
     const box = appEl.querySelector('.rows');
     const keepTop = box.scrollTop, keepH = box.scrollHeight;
     const kids = [];
@@ -1546,19 +1577,21 @@
       }
     }
     for (const d of posts) kids.push(appRow(d));
-    if (!posts.length) kids.push(el('div', 'msg', '글이 없어요'));
+    if (!posts.length) kids.push(el('div', 'msg', fltOn() && every.length ? '걸러 보기에 맞는 글이 아직 없어요' : '글이 없어요'));
     // 쪽 넘기기 (지금 주소의 page 값을 바꿔서 이동)
     const page = +(new URL(location.href).searchParams.get('page') || 1);
     const pager = el('div', 'pager');
     const go = (n, text) => { const a = el('a', null, text); const v = new URL(location.href); v.searchParams.set('page', n); a.href = v.href; return a; };
     if (page > 1) pager.append(go(page - 1, '앞 쪽'));
     pager.append(el('span', null, page + '쪽'));
-    if (posts.length >= 10) pager.append(go(page + 1, '다음 쪽'));
+    if (every.length >= 10) pager.append(go(page + 1, '다음 쪽'));
     kids.push(pager);
     box.replaceChildren(...kids);
     const drawn = [...box.querySelectorAll('.r[data-no]')];
     if (knownNos.size) for (const n of drawn) if (!knownNos.has(n.dataset.no)) n.classList.add('in');
     for (const n of drawn) knownNos.add(n.dataset.no);
+    for (const d of every) knownNos.add(d.no); // 걸러져 안 보이던 글이 나중에 보일 때 '새로 들어온 글'처럼 움직이지 않게
+    drawFlt(every, posts.length);
     box.scrollTop = keepTop > 0 ? keepTop + (box.scrollHeight - keepH) : 0; // 위에 새 글이 끼어도 보던 자리 그대로
     // 실시간 줄: 이 쪽에 있는 글들의 올라온 시각으로 셈
     const pulse = appEl.querySelector('.pulse');
@@ -1570,6 +1603,51 @@
       pulse.hidden = false;
     } else if (pulse) pulse.hidden = true;
     appStatus();
+  }
+
+  function drawFlt(every, shown) {
+    const bar = appEl && appEl.querySelector('.fbar');
+    if (!bar) return;
+    const count = new Map();
+    for (const d of every) if (d.head) count.set(d.head, (count.get(d.head) || 0) + 1);
+    for (const h of flt.heads) if (!count.has(h)) count.set(h, 0); // 골라 둔 말머리는 지금 글이 없어도 보여 줌
+    const heads = [...count.entries()].sort((a, b) => b[1] - a[1]);
+    const redraw = () => { saveFlt(); renderList(); };
+    const btn = el('button', 'fbtn');
+    btn.type = 'button';
+    btn.title = '지금 불러온 글에서 말머리(탭) · 짤 있는 글만 골라 보기';
+    btn.append(svgEl('funnel'), fltOn() ? '걸러 보는 중' : '걸러 보기');
+    btn.addEventListener('click', () => { fltOpen = !fltOpen; drawFlt(every, shown); });
+    const kids = [btn];
+    if (fltOn()) {
+      for (const h of flt.heads) kids.push(el('span', 'ftag', h));
+      if (flt.pic) kids.push(el('span', 'ftag', '짤 있는 글'));
+      kids.push(el('span', 'fcnt', shown + '개'));
+      const clr = el('button', 'fclr', '전체 보기');
+      clr.type = 'button';
+      clr.addEventListener('click', () => { flt = { heads: [], pic: false }; fltOpen = false; redraw(); });
+      kids.push(clr);
+    }
+    if (fltOpen) {
+      const pop = el('div', 'fpop'), opts = el('div', 'opts'), extra = el('div', 'opts');
+      for (const [h, n] of heads) {
+        const b = el('button', flt.heads.includes(h) ? 'on' : '');
+        b.type = 'button';
+        b.append(h, el('small', null, String(n)));
+        b.addEventListener('click', () => { flt.heads = flt.heads.includes(h) ? flt.heads.filter((x) => x !== h) : [...flt.heads, h]; redraw(); });
+        opts.append(b);
+      }
+      const pic = el('button', flt.pic ? 'on' : '');
+      pic.type = 'button';
+      pic.append('짤 · 영상 있는 글만', el('small', null, String(every.filter(hasPic).length)));
+      pic.addEventListener('click', () => { flt.pic = !flt.pic; redraw(); });
+      extra.append(pic);
+      pop.append(el('h6', null, heads.length ? '말머리(탭) — 여러 개 고를 수 있어요' : '이 갤러리 글에는 말머리가 없어요'), opts, extra,
+        el('p', null, '지금 불러온 글에서만 걸러요. 새 글이 오면 같이 걸러지고, 화면을 새로 열지 않아요.'));
+      kids.push(pop);
+    }
+    bar.classList.toggle('on', fltOn());
+    bar.replaceChildren(...kids);
   }
 
   function appStatus() {
@@ -2114,7 +2192,8 @@
     chipwrap.append(pl, chips, pr);
     const pulse = el('div', 'pulse');
     pulse.hidden = true;
-    list.append(lh, ...(chips.childNodes.length ? [chipwrap] : []), pulse, rowsBox);
+    const fbar = el('div', 'fbar');
+    list.append(lh, ...(chips.childNodes.length ? [chipwrap] : []), pulse, fbar, rowsBox);
     root0._edge = edge;
 
     const read = el('section', 'read'), peek = el('div', 'peek');
@@ -2140,7 +2219,10 @@
       sb('end', 'x', '중계 끝내기', '영상중계 화면을 닫고 원래 3단 화면으로', () => change('liveOn', false)));
     stage.append(sbar, screen);
     root0.append(rail, list, read, stage);
-    root0.addEventListener('mousedown', (e) => { if (!(e.target instanceof Element && e.target.closest('.me, .sbar'))) panel.classList.remove('show'); });
+    root0.addEventListener('mousedown', (e) => {
+      if (!(e.target instanceof Element && e.target.closest('.me, .sbar'))) panel.classList.remove('show');
+      if (fltOpen && !(e.target instanceof Element && e.target.closest('.fbar'))) { fltOpen = false; renderList(); } // 바깥을 누르면 고르는 창을 닫음
+    });
     root0._style = st;
     wrap.prepend(st, root0);
     appEl = root0;
