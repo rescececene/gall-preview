@@ -20,7 +20,7 @@
   // ---------------------------------------------------------------- 설정
   const DEF = { preview: 'hover', lines: 3, auto: true, sec: 10, dark: false, size: 'm', accent: '#5b6cff', skin: 'soft', sync: false,
                 body: true, write: true, cmtColor: true, newMark: true, page: false, wide: false, heat: true, intro: false, noad: false, app: true, rail: true, peek: true,
-                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true };
+                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10 };
   const SKIN_AC = { soft: '#5b6cff', dc: '#3b4890', talk: '#fee500', win: '#000080' }; // 모양을 바꾸면 그 모양의 기본 색으로
   const S = { ...DEF };
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
@@ -121,11 +121,30 @@
   const httpsOf = (u) => (u.startsWith('//') ? 'https:' + u : u.replace(/^http:/i, 'https:'));
   const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'TR', 'TABLE', 'SECTION', 'ARTICLE', 'PRE']);
 
-  const VID_OK = (u) => /^(https?:)?\/\/(www\.)?youtube(-nocookie)?\.com\/embed\/[\w-]{6,}/i.test(u || '') || (DC_HOST.test(u || '') && /\/board\/movie\//.test(u));
+  const isMovie = (u) => /\/board\/movie\//.test(u || '') && (DC_HOST.test(u || '') || sameSite(u || '')); // 디시 영상 플레이어 주소
+  const VID_OK = (u) => /^(https?:)?\/\/(www\.)?youtube(-nocookie)?\.com\/embed\/[\w-]{6,}/i.test(u || '') || isMovie(u);
+  // 디시 영상 플레이어는 자기 높이를 바깥 글 화면의 틀(id=movieIcon번호)에 맞춰 넣는데, 여기에는 그 틀이 없어서 아래쪽(조작 줄 · 설명)이 잘렸음
+  // → 플레이어가 다 뜨면 직접 높이를 재서 칸을 맞추고, 플레이어가 커지거나 줄면 따라감. (같은 디시 주소일 때만 잴 수 있음 — 못 재면 16:9 그대로)
+  function fitMovie(f) {
+    f.addEventListener('load', () => {
+      let doc = null;
+      try { doc = f.contentDocument; } catch (e) { doc = null; }
+      const box = doc && (doc.getElementById('dcmv-wrap') || doc.body);
+      if (!box) return;
+      const fit = () => {
+        const h = Math.ceil(box.offsetHeight || 0);
+        if (h > 60 && f.isConnected) { f.style.aspectRatio = 'auto'; f.style.height = (h + 4) + 'px'; }
+      };
+      try { new doc.defaultView.ResizeObserver(fit).observe(box); } catch (e) { /* 못 지켜봐도 처음 한 번은 맞춤 */ }
+      doc.addEventListener('loadedmetadata', fit, true);
+      fit();
+    });
+  }
   function makeVid(u, play, w, h) { // 영상 칸 (주소 확인은 부르는 쪽에서) · play = 유튜브를 소리 없이 바로 재생 · w,h = 글에 있던 원래 크기
     const f = el('iframe', 'dcp-vid');
     f.setAttribute('scrolling', 'no');                         // 칸 안에 스크롤 막대가 생기지 않게
-    if (w && h) { f.style.aspectRatio = w + ' / ' + h; f.style.width = 'min(100%, ' + Math.max(320, Math.min(720, +w)) + 'px)'; }
+    if (isMovie(u)) fitMovie(f);                                // 디시 영상: 플레이어 높이에 맞춤
+    else if (w && h) { f.style.aspectRatio = w + ' / ' + h; f.style.width = 'min(100%, ' + Math.max(320, Math.min(720, +w)) + 'px)'; }
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
     f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     f.allowFullscreen = true;
@@ -599,7 +618,7 @@
   function applyLook() {
     if (!/^#[0-9a-f]{6}$/i.test(S.accent || '')) S.accent = DEF.accent;
     if (!SKIN_AC[S.skin]) S.skin = DEF.skin;
-    wrap.className = 'w k-' + S.skin + (S.dark ? ' dark' : '') + (S.size === 's' ? ' s' : S.size === 'l' ? ' l' : '') + (appEl ? ' in-app' + (S.rail ? '' : ' slim') : '');
+    wrap.className = 'w k-' + S.skin + (S.dark ? ' dark' : '') + (S.size === 's' ? ' s' : S.size === 'l' ? ' l' : '') + (appEl ? ' in-app' + (S.rail ? '' : ' slim') + (S.liveOn ? ' livew' + (S.liveSide === 'left' ? ' lside' : '') : '') : '');
     wrap.style.setProperty('--ac', S.accent);
     wrap.style.setProperty('--on', textOn(S.accent));
     const de = document.documentElement, on = textOn(S.accent);
@@ -875,13 +894,17 @@
       doc.head.append(base);
       msg.hidden = true;
       const win = doc.defaultView;
+      let lastH = -1;
       const fit = () => {
         let h = target.getBoundingClientRect().height;
         for (const id of ['#div_con', '#div_txtcon']) { // 디시콘 · 글자콘 창이 열리면 그 아래 끝까지 칸을 늘림
           const pop = doc.querySelector(id);
           if (pop && win.getComputedStyle(pop).display !== 'none') h = Math.max(h, pop.getBoundingClientRect().bottom + 10);
         }
-        fr.style.height = Math.ceil(h) + 'px';
+        const hh = Math.ceil(h);
+        fr.style.height = hh + 'px';
+        if (opt.keepInView && hh !== lastH && fr.isConnected) fr.scrollIntoView({ block: 'nearest' }); // 칸이 커져서 아래쪽이 가려지면 보이는 데까지 내려 줌
+        lastH = hh;
       };
       let raf = 0;
       const later = () => { if (!raf) raf = win.requestAnimationFrame(() => { raf = 0; fit(); }); };
@@ -1066,7 +1089,7 @@
     if (adds.length) countNew();
     if (appEl) {
       renderList();
-      if (adds.length) pushPeek(adds.map((fr) => fr.dataset.no));
+      if (adds.length) { if (S.follow) pushFollow(adds.map((fr) => fr.dataset.no)); else pushPeek(adds.map((fr) => fr.dataset.no)); }
       const cur = appSel && rows().find((r) => r.dataset.no === appSel);
       if (S.liveCmt && cur && openReload && cmtCount(cur) !== openRowCnt) openReload(); // 읽고 있는 글에 댓글이 늘었으면 같이 고침
     }
@@ -1099,6 +1122,9 @@
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     out: '<svg viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8"/><path d="M19 14v4a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h4"/></svg>',
     turn: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 11-2.3-5.2"/><path d="M19 4v4h-4"/></svg>',
+    tv: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M10.5 9.8v4.4l3.8-2.2-3.8-2.2z"/></svg>',
+    swap: '<svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6V6z"/><path d="M18 6v12"/></svg>',
     pic: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3.5 3 2.5-2 4 3.5"/></svg>',
     fold: '<svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5L12 5.5l6 6"/></svg>',
@@ -1108,6 +1134,7 @@
   const RAIL_COLORS = ['#5865f2', '#eb459e', '#23a55a', '#f0b232', '#00a8fc', '#f23f43', '#9b84ee', '#3ba55d'];
   const hueOf = (t) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
   let appEl = null, appSel = null, appNoticeOpen = false;
+  const knownNos = new Set(); // 목록에 한 번이라도 그린 글 번호
   let readMap = {};   // 글 번호 -> 읽었을 때의 댓글 수 (이 갤러리 것)
   let readTimer = 0;
   const markRead = (no, cnt) => {
@@ -1167,6 +1194,17 @@
     .w.slim .app .me { padding: 10px 0 2px; align-items: center; }
     .w.slim .app .me button { width: 40px; justify-content: center; padding: 0; }
     .w.slim .app .me .auto i { margin: 0; }
+    .app .gfind { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 2px 8px; padding: 0 10px; border-radius: 8px; background: var(--b1); color: var(--d); cursor: text; }
+    .app .gfind .ic { width: 15px; height: 15px; }
+    .app .gfind input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--f1); font: inherit; font-size: 13px; }
+    .app .gfind input::placeholder { color: var(--d); }
+    .app .gfind:focus-within { box-shadow: 0 0 0 2px var(--a); }
+    .app .g.gmore i { background: var(--b3) !important; color: var(--s); }
+    .app .g.gmore i .ic { width: 14px; height: 14px; }
+    .w.slim .app .gfind { width: 40px; height: 40px; margin: 0 auto 6px; padding: 0; justify-content: center; cursor: pointer; }
+    .w.slim .app .gfind:hover { background: var(--b3); color: var(--f0); }
+    .w.slim .app .gfind input { display: none; }
+    .w.slim .app .gfind .ic { width: 17px; height: 17px; }
     .app .rail h6 { margin: 0; padding: 8px 8px 6px; font-size: 12px; font-weight: 700; color: var(--d); }
     .app .gs { flex: 1; min-height: 0; overflow-y: auto; }
     .app .g { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 8px; color: var(--s); font-weight: 600; cursor: pointer; }
@@ -1239,6 +1277,8 @@
     .app .r.fresh::before { content: ""; position: absolute; left: -8px; top: 50%; width: 4px; height: 10px; margin-top: -5px; border-radius: 0 4px 4px 0; background: var(--f0); }
     .app .r .m { grid-column: 1; margin-top: 3px; font-size: 12.5px; color: var(--d); }
     .app .r .m b { font-weight: 600; color: var(--s); }
+    .app .r .m .tg { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 5px; background: var(--b3); color: var(--s); font-size: 11.5px; font-weight: 700; line-height: 17px; vertical-align: 1px; }
+    .app .r .m .tg.sp { background: var(--p1b); color: var(--p1f); }
     .app .r .rec { grid-row: 1 / 3; grid-column: 2; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--ln); color: var(--s); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
     .app .r .rec .ic { width: 12px; height: 12px; }
     .app .r .rec.hi { border-color: transparent; background: var(--hot); color: #fff; }
@@ -1268,6 +1308,70 @@
     .app .rail { grid-column: 1; grid-row: 1; }
     .app .list { grid-column: 2; grid-row: 1; }
     .app .read { grid-column: 3; grid-row: 1; }
+    /* 중계 화면: 영상 + 옆에서 실시간으로 올라오는 글 (.app.live) · 글 칸 왼쪽이면 .lside · 글을 읽는 중이면 .reading */
+    .w.in-app.livew .panel { left: 14px; right: auto; top: 62px; bottom: auto; max-height: calc(100vh - 76px); }
+    .w.in-app.livew.lside .panel { left: auto; right: 14px; }
+    .w.in-app.livew .toast { left: 14px; right: auto; bottom: 14px; }
+    .w.in-app.livew.lside .toast { left: auto; right: 14px; }
+    .app .stage { display: none; }
+    .app .lh h1 .livebtn { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border-radius: 8px; background: rgba(35, 165, 90, .18); color: #43d383; font-size: 13px; font-weight: 700; letter-spacing: -.012em; }
+    .app .lh h1 .livebtn:hover { background: #23a55a; color: #fff; }
+    .app .lh h1 .livebtn .ic { width: 17px; height: 17px; }
+    .app.light .lh h1 .livebtn { background: rgba(35, 165, 90, .15); color: #17804a; }
+    .app.light .lh h1 .livebtn:hover { background: #23a55a; color: #fff; }
+    .app.live { grid-template-columns: minmax(0, 1fr) auto clamp(330px, 23vw, 400px); }
+    .app.live .rail { display: none; }
+    .app.live .stage { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--b0); }
+    .app.live .read { grid-column: 2; display: none; width: clamp(380px, 28vw, 500px); background: var(--b2); }
+    .app.live.reading .read { display: flex; }
+    .app.live .list { grid-column: 3; }
+    .app.live.lside { grid-template-columns: clamp(330px, 23vw, 400px) auto minmax(0, 1fr); }
+    .app.live.lside .list { grid-column: 1; }
+    .app.live.lside .stage { grid-column: 3; }
+    .app.live .lh { padding-bottom: 14px; border-bottom: 1px solid var(--ln); }
+    .app.live :is(.srch, .tabs, .chipwrap, .pager) { display: none; }
+    .app.live .lh h1 .livebtn { display: none; }
+    .app.live .pulse { padding-top: 10px; }
+    .app.live .pulse kbd { display: none; }
+    .app.live .rows { padding-top: 6px; }
+    .app.live .rh { padding: 16px 20px 12px; }
+    .app.live .rh h2 { font-size: 20px; }
+    .app.live .scroll { padding: 16px 20px 8px; }
+    .app.live .dock { margin: 8px 20px 16px; }
+    .app.live .peek .ph { padding-left: 16px; }
+    .app.live .peek .pb { padding: 2px 16px 12px; }
+    @keyframes dcp-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+    @keyframes dcp-glow { from { background: var(--p1b); } to { background: transparent; } }
+    .app.live .r.in { animation: dcp-in .35s ease-out, dcp-glow 2.6s ease-out; }
+    @media (prefers-reduced-motion: reduce) { .app.live .r.in { animation: none; } }
+    .app.live .compose { position: absolute; top: 0; bottom: 0; right: 0; width: min(1040px, 74vw); z-index: 4; box-shadow: -24px 0 60px rgba(0, 0, 0, .45); }
+    .app.live.lside .compose { right: auto; left: 0; box-shadow: 24px 0 60px rgba(0, 0, 0, .45); }
+    .app .sbar { flex: none; display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 10px 0 18px; }
+    .app .sbar .tag { flex: none; display: flex; align-items: center; gap: 9px; margin-right: 8px; font-size: 16px; font-weight: 800; letter-spacing: -.03em; }
+    .app .sbar .tag i { width: 8px; height: 8px; border-radius: 50%; background: #23a55a; box-shadow: 0 0 0 3px rgba(35, 165, 90, .18); }
+    .app .sbar form { flex: 1 1 320px; min-width: 0; max-width: 600px; display: flex; gap: 6px; }
+    .app .sbar input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 0; outline: 0; border-radius: 8px; background: var(--b1); color: var(--f1); font: inherit; font-size: 13.5px; }
+    .app .sbar input::placeholder { color: var(--d); }
+    .app .sbar input:focus { box-shadow: 0 0 0 2px var(--a); }
+    .app .sbar button { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px; border-radius: 8px; color: var(--s); font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .app .sbar button:hover { background: var(--b1); color: var(--f0); }
+    .app .sbar button .ic { width: 16px; height: 16px; }
+    .app .sbar .go, .app .sbar .go:hover { background: var(--a); color: #fff; }
+    .app .sbar .go:hover { filter: brightness(1.12); }
+    .app .sbar .sp { flex: 1 1 0; }
+    .app .sbar .fol.on, .app .sbar .fol.on:hover { color: #23a55a; background: rgba(35, 165, 90, .14); }
+    .app.live .stage { container-type: inline-size; container-name: dcpstage; }
+    @container dcpstage (max-width: 900px) { .app .sbar button:not(.go) > span:not(.ic) { display: none; } .app .sbar button:not(.go) { padding: 0 10px; } }
+    .app .rh .top .fw { flex: none; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--p1b); color: var(--p1f); font-size: 12px; font-weight: 700; }
+    .app .rh .top .fw[hidden] { display: none; }
+    .app .screen { flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; container-type: size; background: #000; }
+    .app .screen .vid { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
+    .app .screen .vid :is(iframe, video) { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+    .app .screen .hint { max-width: 520px; padding: 24px; text-align: center; color: #b5bac1; }
+    .app .screen .hint b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.03em; color: #f2f3f5; }
+    .app .screen .hint p { margin: 10px 0 0; font-size: 14.5px; line-height: 1.7; }
+    .app .screen .hint em { display: block; margin-top: 14px; font-style: normal; font-size: 14px; font-weight: 700; color: #f0b232; }
+    .app .screen .hint em[hidden] { display: none; }
     .app .read { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .app .main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .app .peek { flex: none; max-height: 44%; display: flex; flex-direction: column; min-height: 0; background: var(--b1); border-bottom: 2px solid var(--a); }
@@ -1327,6 +1431,8 @@
     .app .cm.rep { margin-left: 46px; grid-template-columns: 26px minmax(0, 1fr); }
     .app .cm.rep i { width: 26px; height: 26px; font-size: 10.5px; }
     .app .dock { flex: none; margin: 8px 28px 18px; }
+    .app .scroll .dock { margin: 14px 0 22px; }
+    .app .cms .msg.empty { padding: 8px 0 0 !important; text-align: left !important; }
     .app .write { width: 100%; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 10px; background: var(--b3); color: var(--d); font-size: 14.5px; cursor: text; }
     .app .write span:first-child { margin-right: auto; }
     .app .write .ic { width: 20px; height: 20px; color: var(--s); }
@@ -1383,6 +1489,10 @@
       date: txt('.gall_date'), views: txt('.gall_count'), rec: txt('.gall_recommend'), isNew: r.classList.contains('dcp-new') };
   };
   const listUrl = (extra) => location.origin + location.pathname + '?id=' + encodeURIComponent(GALL) + (extra || '');
+  // 디시 통합 검색 주소에 넣는 글자 바꾸기 (디시 globalSearch.js 의 uri_encode 와 같은 규칙: 특수 글자도 % 꼴로 바꾼 뒤 % 를 . 으로)
+  const dcUri = (k) => encodeURIComponent(k).replace(/[.~!*()']/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%/g, '.');
+  const gallSearchUrl = (q) => 'https://search.dcinside.com/gallery/q/' + dcUri(String(q).trim());                        // 갤러리 찾기 (디시 검색 화면)
+  const postSearchUrl = (q) => listUrl('&s_type=search_subject_memo&s_keyword=' + encodeURIComponent(String(q).trim())); // 이 갤러리 안 글 검색 (디시 common.js 의 search_keyword_encode 와 같게)
   const whoInto = (into, d) => {
     into.append(el('b', null, d.nick || 'ㅇㅇ'));
     if (d.ip) into.append(' (' + d.ip + ')');
@@ -1396,6 +1506,7 @@
     if (/pic|img|movie/.test(d.type)) t.append(svgEl('pic'));
     t.append(el('span', 'ell', d.title));
     const m = el('div', 'm ell');
+    if (d.head) m.append(el('span', 'tg' + (d.head === '일반' ? '' : ' sp'), d.head)); // 말머리(탭) — '일반'이 아닌 것은 색을 줘서 눈에 띄게
     whoInto(m, d);
     m.append(' · ' + d.date + ' · 조회 ' + d.views);
     r.append(t, m);
@@ -1445,6 +1556,9 @@
     if (posts.length >= 10) pager.append(go(page + 1, '다음 쪽'));
     kids.push(pager);
     box.replaceChildren(...kids);
+    const drawn = [...box.querySelectorAll('.r[data-no]')];
+    if (knownNos.size) for (const n of drawn) if (!knownNos.has(n.dataset.no)) n.classList.add('in');
+    for (const n of drawn) knownNos.add(n.dataset.no);
     box.scrollTop = keepTop > 0 ? keepTop + (box.scrollHeight - keepH) : 0; // 위에 새 글이 끼어도 보던 자리 그대로
     // 실시간 줄: 이 쪽에 있는 글들의 올라온 시각으로 셈
     const pulse = appEl.querySelector('.pulse');
@@ -1486,19 +1600,22 @@
     appSel = null;
     openReload = null;
     if (!appEl) return;
+    appEl.classList.remove('reading');
     appEl.querySelectorAll('.r.on').forEach((n) => n.classList.remove('on'));
     const none = el('div', 'none');
     none.append('왼쪽에서 글을 고르면', document.createElement('br'), '여기에 글과 댓글이 보여요');
     appEl.querySelector('.read .main').replaceChildren(none);
   }
 
-  function openPost(no) {
+  function openPost(no, auto) {
     const row = rows().find((r) => r.dataset.no === no);
     if (!row || !appEl) return;
     if (row.classList.contains('dcp-new')) { row.classList.remove('dcp-new'); countNew(); }
     const d = rowData(row), w = writerOf(row);
     if (!d.href) return;
     appSel = no;
+    if (!auto) followAt = Date.now(); // 내가 고른 글은 적어도 followSec 초 동안은 넘기지 않음
+    appEl.classList.add('reading');
     markRead(no, d.cmt);
     appEl.querySelectorAll('.r').forEach((n) => {
       n.classList.toggle('on', n.dataset.no === no);
@@ -1508,6 +1625,12 @@
     const rh = el('div', 'rh'), top = el('div', 'top'), acts = el('div', 'x');
     if (d.head) top.append(el('em', null, d.head));
     top.append(el('span', null, appEl.dataset.gall || ''));
+    const fw = el('button', 'fw');
+    fw.type = 'button';
+    fw.title = '새 글 자동 열기 끄기';
+    fw.hidden = true;
+    fw.addEventListener('click', () => change('follow', false));
+    top.append(fw);
     const reload = el('button'); reload.title = '댓글 다시 받기'; reload.append(svgEl('turn'));
     const out = el('a'); out.href = d.href; out.target = '_blank'; out.rel = 'noopener'; out.title = '디시 원래 화면에서 열기'; out.append(svgEl('out'));
     const shut = el('button'); shut.title = '닫기'; shut.append(svgEl('x'));
@@ -1529,8 +1652,10 @@
     ph.type = 'button';
     ph.append(el('span', null, '댓글을 입력하세요'), svgEl('smile'), el('b', null, '쓰기'));
     dock.append(ph);
-    appEl.querySelector('.read .main').replaceChildren(rh, scroll, dock);
+    if (S.dockFlow) { scroll.append(dock); appEl.querySelector('.read .main').replaceChildren(rh, scroll); } // 입력칸이 댓글 끝에 붙어 따라다님 (댓글이 없으면 글 바로 밑)
+    else appEl.querySelector('.read .main').replaceChildren(rh, scroll, dock);
     dropPeek(no);
+    drawFollow();
 
     getPost(no, d.href).then((node) => {
       if (appSel !== no) return;
@@ -1557,15 +1682,16 @@
         ch.replaceChildren('댓글 ', el('b', null, String(Math.max(data.total, data.list.length))));
         markRead(no, Math.max(data.total, data.list.length, cmtCount(row)));
         if (data.list.length) cms.replaceChildren(...data.list.map((c) => appComment(c, w)));
-        else cms.replaceChildren(el('div', 'msg', '아직 댓글이 없어요'));
+        else cms.replaceChildren(el('div', 'msg empty', '아직 댓글이 없어요'));
         if (data.total > data.list.length) cms.append(el('div', 'msg', `앞쪽 ${data.list.length}개만 보여 드려요. 나머지는 원래 화면에서 보세요.`));
+        if (fresh && dock.querySelector('iframe')) dock.scrollIntoView({ block: 'nearest' }); // 쓰는 중이면 방금 단 댓글 아래의 입력칸이 계속 보이게
       }, () => { if (appSel === no) cms.replaceChildren(el('div', 'msg', '댓글을 못 불러왔어요. 잠시 뒤에 위쪽 돌림 화살표를 눌러 보세요.')); });
     };
     loadComments(false);
     openReload = () => { if (appSel === no) loadComments(true); };
     reload.addEventListener('click', () => loadComments(true));
     ph.addEventListener('click', () => { // 쓰려고 할 때에만 디시 쓰기 칸을 불러옴 (읽기만 할 때는 가볍게)
-      const f = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: true });
+      const f = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: true, keepInView: true });
       dock.replaceChildren(f.msg, f.fr);
     });
   }
@@ -1627,6 +1753,7 @@
   }
   function pushPeek(nos) {
     if (!appEl || !S.peek) return;
+    if (appEl.classList.contains('live') && !appSel) return; // 중계 화면에서 글을 안 읽는 동안은 새 글 칸이 안 보이니 내용도 받지 않음
     const fresh = nos.filter((n) => n !== appSel && !peekList.includes(n));
     if (!fresh.length) return;
     peekList = [...fresh, ...peekList].slice(0, 20);
@@ -1658,12 +1785,114 @@
       () => { if (peekList[peekAt] === no && pb.isConnected) pb.replaceChildren(el('div', 'msg', '글 내용을 못 불러왔어요')); });
   }
 
+  // ── 새 글 자동 열기: 새 글이 오면 읽기 창이 그 글로 넘어감. 여러 개면 올라온 순서대로 followSec 초씩.
+  //    읽기 창에서 마우스를 움직이거나 굴리는 중 · 댓글이나 글을 쓰는 중에는 넘기지 않고 기다림.
+  const FOLLOW_MAX = 12;          // 밀린 글은 이만큼만 기억 (더 밀리면 오래된 것부터 건너뜀)
+  let followQ = [], followTimer = 0, followAt = 0, readTouch = 0;
+  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock iframe, .compose, .cmdk') || Date.now() - readTouch < 6000);
+  function drawFollow() {
+    if (!appEl) return;
+    const chip = appEl.querySelector('.rh .fw');
+    if (chip) { chip.hidden = !S.follow; chip.textContent = followQ.length ? `자동 열기 · 다음 글 ${followQ.length}개` : '자동 열기'; }
+    const b = appEl.querySelector('.sbar .fol');
+    if (b) { b.classList.toggle('on', !!S.follow); b.title = S.follow ? '새 글 자동 열기 끄기' : '새 글이 오면 자동으로 열기'; }
+  }
+  function pushFollow(nos) {
+    if (!appEl || !S.follow) return;
+    const add = nos.map(String).filter((n) => n !== appSel && !followQ.includes(n)).sort((a, b) => a - b); // 먼저 올라온 글부터
+    if (!add.length) return;
+    followQ = [...followQ, ...add].slice(-FOLLOW_MAX);
+    stepFollow();
+  }
+  function stepFollow() {
+    clearTimeout(followTimer);
+    followTimer = 0;
+    if (!appEl || !S.follow) { followQ = []; drawFollow(); return; }
+    while (followQ.length && !rows().some((r) => r.dataset.no === followQ[0])) followQ.shift(); // 그새 목록에서 빠진 글은 건너뜀
+    if (!followQ.length) { drawFollow(); return; }
+    const sec = Math.max(3, +S.followSec || 10);
+    const wait = followAt + sec * 1000 - Date.now(); // 지금 보여 주는 글의 남은 시간
+    if (wait > 0 || followBusy()) { followTimer = setTimeout(stepFollow, Math.max(wait, followBusy() ? 2000 : 0, 250)); drawFollow(); return; }
+    const no = followQ.shift();
+    openPost(no, true);
+    followAt = Date.now();
+    if (followQ.length) followTimer = setTimeout(stepFollow, sec * 1000);
+    drawFollow();
+  }
+
+  // ── 중계 화면: 영상을 크게 틀어 두고, 옆 칸에서 새 글이 실시간으로 올라옴. 글을 누르면 영상과 글 칸 사이에 읽기 창이 열림.
+  let liveNow = ''; // 지금 틀어 둔 주소
+  function liveSrc(raw) { // 넣은 주소 → 틀 수 있는 주소. https 만 받고, 디시 주소는 받지 않음.
+    let u;
+    try { u = new URL(String(raw).trim()); } catch (e) { return null; }
+    if (u.protocol !== 'https:' || u.origin === location.origin || /(^|\.)dcinside\.(com|co\.kr)$/i.test(u.hostname)) return null;
+    const h = u.hostname.replace(/^(www|m)\./, '');
+    let m;
+    if (h === 'youtu.be' && (m = /^\/([\w-]{6,})/.exec(u.pathname))) return { kind: 'iframe', src: 'https://www.youtube.com/embed/' + m[1] + '?autoplay=1' };
+    if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+      const v = u.searchParams.get('v') || '';
+      const id = /^[\w-]{6,}$/.test(v) ? v : ((m = /^\/(?:live|shorts|embed)\/([\w-]{6,})/.exec(u.pathname)) ? m[1] : '');
+      return id ? { kind: 'iframe', src: 'https://www.youtube.com/embed/' + id + '?autoplay=1' } : null; // 채널 주소(@이름/live)는 영상 번호를 알 수 없어서 못 틂
+    }
+    if (h === 'twitch.tv' && (m = /^\/(\w{2,})\/?$/.exec(u.pathname))) return { kind: 'iframe', src: 'https://player.twitch.tv/?channel=' + m[1] + '&parent=' + location.hostname };
+    if (/\.(mp4|webm)$/i.test(u.pathname)) return { kind: 'video', src: u.href };
+    return { kind: 'iframe', src: u.href }; // 그 밖의 주소는 그대로 끼워 넣어 봄 (끼워 넣기를 막아 둔 사이트는 빈 화면이 됨)
+  }
+  function liveHint(err) {
+    const box = el('div', 'hint'), em = el('em', null, err || '');
+    em.hidden = !err;
+    box.append(el('b', null, '영상을 틀어 놓고 갤을 봐요'), el('p', null, '위 칸에 유튜브 영상이나 생방송 주소를 붙여 넣고 엔터를 누르세요. 옆 칸에는 새 글이 저절로 올라오고, 글을 누르면 영상 옆에 펼쳐져요.'), em);
+    return box;
+  }
+  function playLive(raw) { // 주소 칸에서 [틀기]
+    const v = String(raw || '').trim();
+    if (v && liveSrc(v)) { change('liveUrl', v); return true; }
+    const why = !v ? '영상 주소를 넣어 주세요.' : /youtube\.com\/(@|c\/|channel\/|user\/)/i.test(v) ? '채널 주소는 못 틀어요. 방송 화면(영상) 주소를 넣어 주세요.' : /dcinside\./i.test(v) ? '디시 주소는 틀 수 없어요. 영상 주소를 넣어 주세요.' : 'https:// 로 시작하는 영상 주소를 넣어 주세요.';
+    const screen = appEl && appEl.querySelector('.screen');
+    if (screen && !screen.querySelector('.vid')) screen.replaceChildren(liveHint(why));
+    else { const t = el('div', 'toast', why); wrap.append(t); setTimeout(() => t.remove(), 4000); }
+    return false;
+  }
+  function syncLive(focus) { // 설정(liveOn · liveSide · liveUrl)에 화면을 맞춤. 이미 틀어 둔 영상은 건드리지 않음(끊기지 않게).
+    if (!appEl) return;
+    const on = !!S.liveOn, stage = appEl.querySelector('.stage'), screen = stage.querySelector('.screen'), inp = stage.querySelector('.sbar input');
+    appEl.classList.toggle('live', on);
+    appEl.classList.toggle('lside', on && S.liveSide === 'left');
+    stage.querySelector('.side span:last-child').textContent = S.liveSide === 'left' ? '글 칸 오른쪽으로' : '글 칸 왼쪽으로';
+    drawFollow();
+    if (!on) { screen.replaceChildren(); liveNow = ''; return; } // 끄면 영상도 멈춤
+    const it = S.liveUrl ? liveSrc(S.liveUrl) : null;
+    if (!it) {
+      liveNow = '';
+      if (!screen.querySelector('.hint')) screen.replaceChildren(liveHint(''));
+      if (focus) setTimeout(() => inp.focus(), 0);
+      return;
+    }
+    if (liveNow === S.liveUrl && screen.querySelector('.vid')) return;
+    let media;
+    if (it.kind === 'video') { media = el('video'); media.controls = true; media.autoplay = true; media.src = it.src; }
+    else {
+      media = el('iframe');
+      media.title = '중계 영상';
+      media.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-forms'); // 끼워 넣은 화면이 이 탭을 다른 곳으로 보내지 못하게
+      media.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      media.allowFullscreen = true;
+      media.referrerPolicy = 'strict-origin-when-cross-origin';
+      media.src = it.src;
+    }
+    const vid = el('div', 'vid');
+    vid.append(media);
+    screen.replaceChildren(vid);
+    liveNow = S.liveUrl;
+    inp.value = S.liveUrl;
+  }
+
   function openCmdk() {
     if (!appEl || appEl.querySelector('.cmdk')) return;
     const veil = el('div', 'cmdk'), box = el('div', 'box'), inp = el('input'), res = el('div', 'res');
     inp.type = 'text';
     inp.placeholder = '갤러리 이름 · 검색어 · 할 일';
-    const galls = [...appEl.querySelectorAll('.rail .g')].map((g) => ({ name: g.title || g.textContent.trim(), href: g.href }));
+    const galls = appEl._galls || [];
     const seenHref = new Set();
     const base = galls.filter((g) => !seenHref.has(g.href) && seenHref.add(g.href));
     const writeHref = appEl.querySelector('.lh h1 a')?.href;
@@ -1672,12 +1901,15 @@
     const draw = () => {
       const q = inp.value.trim(), low = q.toLowerCase();
       items = [];
-      if (q) items.push({ name: `'${q}' 이 갤러리에서 검색`, hint: '제목 + 내용', run: () => { location.href = listUrl('&s_type=search_subject_memo&s_keyword=' + encodeURIComponent(q).replace(/%/g, '.')); } });
+      if (q) items.push({ name: `'${q}' 이 갤러리에서 검색`, hint: '제목 + 내용', run: () => { location.href = postSearchUrl(q); } });
+      if (q) items.push({ name: `'${q}' 갤러리 찾기`, hint: '디시 검색', run: () => { location.href = gallSearchUrl(q); } });
       const acts = [
         { name: '글쓰기', hint: '이 화면에서', run: () => { close(); if (writeHref) openCompose(writeHref); } },
         { name: '개념글 보기', hint: '탭', run: () => { location.href = listUrl('&exception_mode=recommend'); } },
         { name: '전체글 보기', hint: '탭', run: () => { location.href = listUrl(); } },
         { name: S.auto ? '자동 새로고침 끄기' : '자동 새로고침 켜기', hint: '설정', run: () => { close(); change('auto', !S.auto); } },
+        { name: S.follow ? '새 글 자동 열기 끄기' : '새 글 자동 열기 켜기', hint: '설정', run: () => { close(); change('follow', !S.follow); } },
+        { name: S.liveOn ? '영상중계 화면 닫기' : '영상중계 화면 (영상 틀어 놓고 갤 보기)', hint: '기능', run: () => { close(); change('liveOn', !S.liveOn); } },
         { name: '디시 원래 화면으로', hint: '설정', run: () => { close(); change('app', false); } },
       ];
       for (const g of base) if (!low || g.name.toLowerCase().includes(low)) items.push({ name: g.name, hint: '갤러리', run: () => { location.href = g.href; } });
@@ -1735,6 +1967,22 @@
     fold.append(svgEl('fold'));
     fold.addEventListener('click', () => change('rail', !S.rail));
     brand.append(home, fold);
+    const gfind = el('label', 'gfind'), gq = el('input');
+    let railQ = ''; // 갤러리 검색 칸에 적은 말
+    gq.type = 'text';
+    gq.placeholder = '갤러리 검색';
+    gq.spellcheck = false;
+    gq.autocomplete = 'off';
+    gfind.title = '갤러리 검색';
+    gfind.append(svgEl('search'), gq);
+    gfind.addEventListener('click', (e) => { if (!S.rail) { e.preventDefault(); openCmdk(); } }); // 접어 둔 칸에서는 빠른 이동 창으로
+    gq.addEventListener('input', () => { railQ = gq.value; fillRail(); });
+    gq.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && gq.value) { e.stopPropagation(); gq.value = railQ = ''; fillRail(); return; }
+      if (e.key !== 'Enter' || !gq.value.trim()) return;
+      const first = gs.querySelector('.g:not(.gmore)'); // 내 목록에 있으면 그 갤러리로, 없으면 디시 갤러리 검색으로
+      location.href = first ? first.href : gallSearchUrl(gq.value);
+    });
     const fillRail = () => {
       // 디시 위쪽 줄에는 목록이 둘 있음: 즐겨찾기(bkmark_listbox) · 최근 방문(vst_listbox, 화면에 안 보이는 것까지 수십 개)
       const cur = new RegExp('[?&]id=' + GALL.replace(/[^\w-]/g, '') + '(&|$)');
@@ -1752,8 +2000,11 @@
       let visits = pick('.newvisit_list.vst_listbox li', 20);
       if (!visits.length && !favs.length) visits = pick('.newvisit_list li', 20);
       if (![...favs, ...visits].some((v) => v.cur)) visits.unshift({ name: gall, href: listUrl(), cur: true });
+      root0._galls = [...favs, ...visits].map((v) => ({ name: v.name, href: v.href }));
+      const ql = railQ.trim().toLowerCase();
       let marked = false, n = 0;
       const group = (title, list) => {
+        if (ql) list = list.filter((v) => v.name.toLowerCase().includes(ql));
         if (!list.length) return [];
         const out = [el('h6', null, title)];
         for (const v of list) {
@@ -1768,7 +2019,17 @@
         }
         return out;
       };
-      gs.replaceChildren(...group('즐겨찾기', favs), ...group('최근 방문', visits));
+      const kids = [...group('즐겨찾기', favs), ...group('최근 방문', visits)];
+      if (ql) {
+        if (!kids.length) kids.push(el('h6', null, '내 목록에는 없어요'));
+        const more = el('a', 'g gmore'), ic = el('i');
+        more.href = gallSearchUrl(railQ);
+        more.title = '디시 갤러리 검색 결과로 가요';
+        ic.append(svgEl('search'));
+        more.append(ic, el('span', 'ell', `디시에서 '${railQ.trim()}' 찾기`));
+        kids.push(more);
+      }
+      gs.replaceChildren(...kids);
     };
     fillRail();
     root0._fillRail = fillRail;
@@ -1780,7 +2041,7 @@
     const back = el('button'); back.title = '디시 원래 화면으로'; back.append(svgEl('out'), el('span', null, '디시 원래 화면으로'));
     back.addEventListener('click', () => change('app', false));
     me.append(auto, gear, back);
-    rail.append(brand, gs, me);
+    rail.append(brand, gfind, gs, me);
 
     // 가운데: 글 목록
     const list = el('section', 'list'), lh = el('div', 'lh'), h1 = el('h1'), write = el('a');
@@ -1792,15 +2053,21 @@
       e.preventDefault();
       openCompose(write.href);
     });
-    h1.append(el('span', 'ell', gall), write);
+    const liveBtn = el('button', 'livebtn');
+    liveBtn.type = 'button';
+    liveBtn.title = '영상중계 화면: 영상을 틀어 놓고 갤 보기';
+    liveBtn.append(svgEl('tv'), '영상중계');
+    liveBtn.addEventListener('click', () => change('liveOn', true));
+    h1.append(el('span', 'ell', gall), liveBtn, write);
     const q = new URL(location.href).searchParams, mode = q.get('exception_mode') || '', head = q.get('search_head');
     const srch = el('label', 'srch'), inp = el('input');
     inp.type = 'search';
     inp.placeholder = '이 갤러리에서 검색 (제목 + 내용)';
-    try { inp.value = decodeURIComponent((q.get('s_keyword') || '').replace(/\./g, '%')); } catch (e) { inp.value = q.get('s_keyword') || ''; }
+    const kw = q.get('s_keyword') || '';
+    try { inp.value = /^(\.[0-9A-Fa-f]{2})+$/.test(kw) ? decodeURIComponent(kw.replace(/\./g, '%')) : kw; } catch (e) { inp.value = kw; } // 점으로 바꿔 적힌 옛 주소도 읽음
     inp.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || !inp.value.trim()) return;
-      location.href = listUrl('&s_type=search_subject_memo&s_keyword=' + encodeURIComponent(inp.value.trim()).replace(/%/g, '.'));
+      location.href = postSearchUrl(inp.value);
     });
     srch.append(svgEl('search'), inp);
     const tabs = el('div', 'tabs');
@@ -1854,13 +2121,32 @@
     peek.hidden = true;
     for (const ev of ['mousemove', 'wheel', 'mousedown']) peek.addEventListener(ev, () => { peekTouch = Date.now(); }, { passive: true });
     read.append(peek, el('div', 'main'));
-    root0.append(rail, list, read);
-    root0.addEventListener('mousedown', (e) => { if (!(e.target instanceof Element && e.target.closest('.me'))) panel.classList.remove('show'); });
+    for (const ev of ['mousemove', 'wheel', 'mousedown', 'keydown']) read.addEventListener(ev, () => { readTouch = Date.now(); }, { passive: true });
+    // 중계 화면의 영상 칸 (설정 liveOn 이 켜졌을 때만 보임)
+    const stage = el('section', 'stage'), sbar = el('div', 'sbar'), tag = el('div', 'tag'), form = el('form'), url = el('input'), go = el('button', 'go', '틀기'), screen = el('div', 'screen');
+    tag.append(el('i'), '영상중계');
+    url.type = 'text';
+    url.placeholder = '유튜브 영상 · 생방송 주소를 붙여 넣으세요';
+    url.spellcheck = false;
+    url.autocomplete = 'off';
+    go.type = 'submit';
+    form.append(url, go);
+    form.addEventListener('submit', (e) => { e.preventDefault(); playLive(url.value); });
+    const sb = (cls, icon, text, tip, fn) => { const b = el('button', cls); b.type = 'button'; b.title = tip; b.append(svgEl(icon), el('span', null, text)); b.addEventListener('click', fn); return b; };
+    sbar.append(tag, form, el('span', 'sp'),
+      sb('fol', 'next', '자동 열기', '새 글이 오면 자동으로 열기', () => change('follow', !S.follow)),
+      sb('side', 'swap', '', '글 칸을 반대쪽으로 옮기기', () => change('liveSide', S.liveSide === 'left' ? 'right' : 'left')),
+      sb('', 'gear', '설정', '설정', () => panel.classList.toggle('show')),
+      sb('end', 'x', '중계 끝내기', '영상중계 화면을 닫고 원래 3단 화면으로', () => change('liveOn', false)));
+    stage.append(sbar, screen);
+    root0.append(rail, list, read, stage);
+    root0.addEventListener('mousedown', (e) => { if (!(e.target instanceof Element && e.target.closest('.me, .sbar'))) panel.classList.remove('show'); });
     root0._style = st;
     wrap.prepend(st, root0);
     appEl = root0;
     closePost();
     renderList();
+    syncLive();
     root0._edge();
     addEventListener('resize', root0._edge);
     const again = () => { if (appEl === root0) root0._fillRail(); };
@@ -1873,6 +2159,10 @@
     if (appEl) { if (appEl._style) appEl._style.remove(); appEl.remove(); }
     appEl = null;
     appSel = null;
+    clearTimeout(followTimer);
+    followQ = [];
+    liveNow = '';
+    knownNos.clear();
   }
 
   function syncApp() { // 설정에 맞춰 새 화면을 올리거나 내림. 올리다 오류가 나면 원래 화면으로 되돌림(빈 화면 방지).
@@ -1906,7 +2196,7 @@
   // ---------------------------------------------------------------- 설정 창
   const COLORS = ['#5b6cff', '#3b4890', '#8a5cf6', '#ef5da8', '#12a594', '#f08c2e'];
   const ON = [[true, '켬'], [false, '끔']];
-  const APP_KEYS = new Set(['app', 'appLight', 'auto', 'sec', 'peek', 'peekSec', 'liveCmt', 'seen', 'pulse', 'freshMark', 'gifPlay', 'vidAuto', 'keys']); // 새 화면에서 쓰이는 설정
+  const APP_KEYS = new Set(['app', 'appLight', 'auto', 'sec', 'peek', 'peekSec', 'liveCmt', 'seen', 'pulse', 'freshMark', 'gifPlay', 'vidAuto', 'keys', 'liveOn', 'liveSide', 'dockFlow', 'follow', 'followSec']); // 새 화면에서 쓰이는 설정
   const FORM = [
     ['#', '화면 방식'],
     ['글 목록 화면', 'app', [[true, '새 화면 (3단)'], [false, '디시 화면']], () => IS_LIST],
@@ -1923,8 +2213,11 @@
     ['새 글이 없을 때', 'sync', [[false, '화면 그대로'], [true, '댓글 수 · 조회수 갱신']], () => IS_LIST && S.auto],
     ['새 글 표시 (NEW 딱지 · 색 바탕)', 'newMark', ON, () => IS_LIST && S.auto],
     ['#', '새 화면 기능'],
-    ['새 글이 오면 위쪽에 내용 띄우기 (화면 분할)', 'peek', ON, () => IS_LIST && S.app],
-    ['새 글 칸이 저절로 닫히는 시간', 'peekSec', [[10, '10초'], [20, '20초'], [30, '30초'], [0, '안 닫힘']], () => IS_LIST && S.app && S.peek],
+    ['새 글이 오면 위쪽에 내용 띄우기 (화면 분할)', 'peek', ON, () => IS_LIST && S.app && !S.follow],
+    ['새 글 칸이 저절로 닫히는 시간', 'peekSec', [[10, '10초'], [20, '20초'], [30, '30초'], [0, '안 닫힘']], () => IS_LIST && S.app && S.peek && !S.follow],
+    ['댓글 입력칸 자리', 'dockFlow', [[true, '댓글 바로 아래'], [false, '창 맨 아래 고정']], () => IS_LIST && S.app],
+    ['새 글이 오면 자동으로 열기 (여러 개면 올라온 순서대로)', 'follow', ON, () => IS_LIST && S.app],
+    ['자동으로 연 글을 보여 주는 시간', 'followSec', [[5, '5초'], [10, '10초'], [20, '20초'], [30, '30초']], () => IS_LIST && S.app && S.follow],
     ['읽고 있는 글의 댓글도 같이 새로고침', 'liveCmt', ON, () => IS_LIST && S.app],
     ['읽은 글 흐리게 · 늘어난 댓글 +n 표시', 'seen', ON, () => IS_LIST && S.app],
     ['새 글 표시 (흰 막대 · 굵은 글씨)', 'freshMark', ON, () => IS_LIST && S.app],
@@ -1932,6 +2225,9 @@
     ['움짤 저절로 재생', 'gifPlay', ON, () => IS_LIST && S.app],
     ['영상 바로 보이기 (유튜브 · 디시 영상)', 'vidAuto', ON, () => IS_LIST && S.app],
     ['키보드로 글 넘기기 (J · K · 화살표)', 'keys', ON, () => IS_LIST && S.app],
+    ['#', '영상중계'],
+    ['영상중계 화면 (영상 + 실시간 글)', 'liveOn', ON, () => IS_LIST && S.app],
+    ['글 칸 위치', 'liveSide', [['left', '왼쪽'], ['right', '오른쪽']], () => IS_LIST && S.app && S.liveOn],
     ['#', '디시 화면 꾸미기'],
     ['화면 꾸미기', 'page', ON],
     ['목록 넓게 (오른쪽 칸 접기)', 'wide', ON, () => S.page],
@@ -1954,8 +2250,10 @@
     applyLook();
     if (!key || key === 'preview' || key === 'lines' || key === 'body' || key === 'write') applyPreviewMode();
     if (!key || key === 'app' || key === 'appLight') { syncApp(); applyLook(); }
+    if (key === 'liveOn' || key === 'liveSide' || key === 'liveUrl') syncLive(key === 'liveOn');
     if (key === 'peek' && !S.peek) { peekList = []; showPeek(); }
     if (key === 'peekSec') armPeek();
+    if (key === 'follow' || key === 'followSec') { if (key === 'follow' && S.follow) { peekList = []; showPeek(); } stepFollow(); }
     if (!key || key === 'auto' || key === 'sec') { backoff = 0; schedule(); }
     drawPanel();
   }
@@ -1964,7 +2262,7 @@
     const kids = [el('h3', null, '갤 미리보기 설정')];
     for (const [title, key, opts, when] of FORM) {
       const inApp = S.app && IS_LIST;
-      if (title === '#') { if (inApp ? (key === '화면 방식' || key === '자동 새로고침' || key === '새 화면 기능') : key !== '새 화면 기능') kids.push(el('h5', null, key)); continue; }
+      if (title === '#') { if (inApp ? (key === '화면 방식' || key === '자동 새로고침' || key === '새 화면 기능' || key === '영상중계') : (key !== '새 화면 기능' && key !== '영상중계')) kids.push(el('h5', null, key)); continue; }
       if (when && !when()) continue;
       if (inApp && !APP_KEYS.has(key)) continue;
       kids.push(el('h4', null, title));
