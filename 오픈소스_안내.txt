@@ -1,0 +1,65 @@
+갤 미리보기 — 오픈소스 안내 (GPL 제3판)
+
+Copyright (C) 2026 rescececene
+
+이 프로그램은 오픈소스(자유 소프트웨어)입니다. 자유 소프트웨어 재단(Free Software Foundation)이 펴낸
+GNU 일반 공중 사용 허가서(GNU General Public License) 제3판의 조건에 따라 누구나 쓰고, 코드를 읽고,
+고치고, 받은 그대로 또는 고쳐서 다시 나눠 줄 수 있습니다. (제3판만 적용합니다 — SPDX: GPL-3.0-only)
+
+허가서 전문은 같은 폴더의 LICENSE 파일(영문 원문)에 있습니다. 아래 우리말 설명은 이해를 돕기 위한
+요약이며, 요약과 원문이 다르면 영문 원문이 기준입니다.
+
+■ 할 수 있는 것
+- 어떤 목적으로든 쓰기
+- 코드를 읽고 고치기
+- 받은 그대로, 또는 고친 판을 남에게 나눠 주기
+
+■ 나눠 줄 때 지켜야 하는 것 (허가서 제4조 · 제5조 · 제6조)
+- 같은 허가서(GPL 제3판)로 나눠 주고, LICENSE 파일과 이 안내, 저작권 표시를 그대로 함께 둡니다.
+- 고친 판에는 고쳤다는 사실과 고친 날짜를 눈에 띄게 적습니다(제5조 a).
+- 고친 판을 나눠 줄 때는 고친 코드도 같은 조건으로 공개합니다.
+
+■ 보증 없음 · 책임의 한계 (허가서 제15조 · 제16조)
+- 이 프로그램은 '있는 그대로' 제공되며, 법이 허용하는 범위에서 어떤 보증도 하지 않습니다.
+- 이 프로그램을 쓰거나 쓰지 못해서 생긴 손해에 대해, 법이 허용하는 범위에서 만든 사람은 책임지지 않습니다.
+
+■ 추가 조건 (허가서 제7조 a · c 에 따른 것)
+1. 만든 사람(rescececene)이 만들어 올리는 파일은 https://github.com/rescececene/gall-preview/releases
+   에 있는 것뿐입니다.
+2. 다른 사람이 고친 판과 다른 곳에 올라온 사본은 만든 사람이 만들지도, 확인하지도, 보증하지도 않습니다.
+   그런 판이나 사본에 들어 있을 수 있는 악성 코드, 그리고 그것을 써서 생긴 손해에 대해 만든 사람은
+   법이 허용하는 범위에서 어떤 책임도 지지 않습니다. 그 책임은 그것을 만들거나 나눠 준 사람에게 있습니다.
+3. 이 프로그램의 출처를 속이면 안 됩니다. 고친 판은 원래 판과 다르다는 것을 알아볼 수 있게 표시해야 하고
+   (예: 설명 글과 확장 프로그램 설명에 고친 판이라는 것 · 고친 사람 · 고친 날짜를 적기),
+   만든 사람이 올린 판인 것처럼 내놓으면 안 됩니다.
+
+■ 받은 파일이 만든 사람이 올린 것인지 확인하는 법
+- Releases 설명에 적힌 지문 값(SHA-256)과 받은 zip 의 값을 견줍니다. 한 글자라도 바뀐 파일은 값이 다릅니다.
+- 윈도우에서는 PowerShell 에  Get-FileHash 받은파일.zip -Algorithm SHA256  을 입력하면 값이 나옵니다.
+
+■ 이 허가서가 적용되지 않는 것
+- fonts 폴더의 글꼴(Pretendard, Galmuri11)은 각 글꼴의 SIL Open Font License 1.1 을 따릅니다.
+  (라이선스 글은 fonts 폴더에 있습니다.)
+- 1.7.17 까지의 판은 그 판에 든 안내(받은 그대로만 쓰기)를 따릅니다. GPL 제3판은 1.7.18 부터입니다.
+
+■ 그 밖에
+- 디시인사이드가 만든 공식 프로그램이 아니며, 디시인사이드와 관계가 없습니다.
+
+----------------------------------------------------------------------
+Additional terms under section 7 of the GNU General Public License, version 3
+(These terms supplement the License for this program. The License itself is in the file LICENSE.)
+
+(a) Section 7(a). The copyright holder (rescececene) publishes this program only at
+    https://github.com/rescececene/gall-preview/releases . The copyright holder has not made,
+    reviewed or endorsed any modified version of this program or any copy distributed elsewhere
+    and, to the extent permitted by applicable law, accepts no liability for such versions or
+    copies, including any malicious code they may contain and any damage arising from their use.
+
+(b) Section 7(c). Misrepresentation of the origin of this program is prohibited. Modified versions
+    must be marked in reasonable ways as different from the original version (for example, by
+    stating in the README and in the extension description that the version is modified, by whom
+    and when), and must not be presented as a release made by the copyright holder.
+
+This program is licensed under the GNU General Public License, version 3 only
+(SPDX-License-Identifier: GPL-3.0-only). It comes with ABSOLUTELY NO WARRANTY; see sections 15
+and 16 of the License.

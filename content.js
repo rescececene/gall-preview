@@ -1,3 +1,19 @@
+/*
+ * 갤 미리보기 (gall-preview) - Chrome extension for DCinside gallery lists
+ * Copyright (C) 2026 rescececene
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU General Public License as published by the Free Software Foundation, version 3.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+ * even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details. You should have received a copy of the GNU General
+ * Public License along with this program (file LICENSE). If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Additional terms under section 7 of the License apply (the origin must not be misrepresented,
+ * modified versions must be marked as such, no liability for third-party versions): see the file
+ * 오픈소스_안내.txt . Official releases: https://github.com/rescececene/gall-preview/releases
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
 /* 갤 미리보기 — 디시 갤러리 글 목록에서 댓글 미리 보기 + 자동 새로고침
    - 댓글: 디시가 글 화면에서 쓰는 댓글 주소(/board/comment/)를 그대로 부름. 한 번에 하나씩, 사이를 두고.
    - 새로고침: 지금 보고 있는 목록 주소를 다시 받아 새 글만 맨 위에 끼워 넣음. 실패하면 간격을 늘려 쉼. */

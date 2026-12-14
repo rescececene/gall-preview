@@ -1,3 +1,19 @@
+/*
+ * 갤 미리보기 (gall-preview) - Chrome extension for DCinside gallery lists
+ * Copyright (C) 2026 rescececene
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU General Public License as published by the Free Software Foundation, version 3.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+ * even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details. You should have received a copy of the GNU General
+ * Public License along with this program (file LICENSE). If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Additional terms under section 7 of the License apply (the origin must not be misrepresented,
+ * modified versions must be marked as such, no liability for third-party versions): see the file
+ * 오픈소스_안내.txt . Official releases: https://github.com/rescececene/gall-preview/releases
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
 /* 갤 미리보기 — 디시 화면에 직접 입히는 부분 (버튼·창은 content.js 안에 따로 있음) */
 @font-face {
   font-family: "DCP Pretendard";
