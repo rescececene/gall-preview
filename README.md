@@ -1,6 +1,6 @@
 # 갤 미리보기 (베타)
 
-> 지금 판: **1.7.14 베타** — 시험판이라 안 되는 곳이 있을 수 있습니다.
+> 지금 판: **1.7.15 베타** — 시험판이라 안 되는 곳이 있을 수 있습니다.
 
 ### [받으러 가기 → github.com/rescececene/gall-preview/releases](https://github.com/rescececene/gall-preview/releases)
 
@@ -96,6 +96,9 @@
 Pretendard와 Galmuri11을 씁니다. 둘 다 SIL Open Font License 1.1이고, 라이선스 글은 `fonts` 폴더에 있습니다.
 
 ## 수정 내역
+
+**1.7.15 베타** (2026-12-14)
+- **고침** : 댓글을 달아도 10초쯤 뒤에야 목록에 보이던 것 → 등록하면 바로 보임
 
 **1.7.14 베타** (2026-12-14)
 - **알림** : 댓글 알림에 그 댓글 내용 미리 보기

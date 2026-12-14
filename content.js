@@ -1163,16 +1163,20 @@
           setTimeout(() => { if (fr.isConnected) onPosted(); }, 100);
         }).observe(doc.body, { subtree: true, childList: true });
       }
-      // 댓글이 등록되면 디시가 자기 댓글 목록을 바꿈 → 댓글 개수가 달라졌을 때 알려 줌
-      // (글 화면이 처음 댓글을 불러올 때도 한 번 불릴 수 있는데, 목록을 한 번 더 받을 뿐이라 그대로 둠 — 기다렸다 붙이면 빨리 단 댓글을 놓침)
-      const dcList = doc.querySelector('.comment_box') || doc.querySelector('ul.cmt_list');
-      if (dcList && onPosted) {
-        const count = () => dcList.querySelectorAll('li').length;
-        let last = count(), t = 0;
+      // 댓글이 등록 · 삭제되면 디시가 자기 댓글 목록을 다시 그림 → 그 안의 댓글 번호들이 달라졌을 때 알려 줌 (번호들을 같이 넘김: '번호,번호,…|줄 수').
+      // 디시는 그때마다 목록 칸(.comment_box)을 통째로 지우고 새로 만들어 끼우므로(comment.js viewComments), 그 칸이 아니라 바뀌지 않는 바깥 칸을 지켜봐야 함.
+      // (틀이 처음 댓글을 불러올 때도 한 번 불림 — 받는 쪽이 이미 같은 댓글을 보여 주고 있으면 넘기면 됨)
+      const cmtHost = onPosted ? (doc.querySelector('[id^="comment_wrap_"]') || doc.querySelector('.comment_wrap') || doc.querySelector('.view_comment')) : null;
+      if (cmtHost) {
+        const sig = () => {
+          const lis = [...cmtHost.querySelectorAll('.comment_box li, ul.cmt_list li')];
+          return [...new Set(lis.map((n) => (/^(?:comment|reply)_li_(\d+)$/.exec(n.id) || [])[1]).filter((v) => v && v !== '0'))].sort().join(',') + '|' + lis.length;
+        };
+        let last = sig(), t = 0;
         new win.MutationObserver(() => {
           clearTimeout(t);
-          t = setTimeout(() => { const n = count(); if (n !== last && fr.isConnected) { last = n; onPosted(); } }, 120); // 디시가 자기 목록을 다 고친 직후에 바로 (전에는 0.5초를 더 기다렸음)
-        }).observe(dcList, { subtree: true, childList: true });
+          t = setTimeout(() => { const now = sig(); if (now !== last && fr.isConnected) { last = now; onPosted(now); } }, 120); // 디시가 자기 목록을 다 고친 직후에 바로
+        }).observe(cmtHost, { subtree: true, childList: true });
       }
       } // ready
     });
@@ -2475,6 +2479,13 @@
     }, () => { if (appSel === no) body.replaceChildren(el('div', 'msg', '글 내용을 못 불러왔어요. 오른쪽 위 화살표로 원래 화면에서 열어 보세요.')); });
 
     let cPages = 1; // [댓글 더 보기]로 펼쳐 둔 쪽 수
+    let shownIds = ''; // 지금 보여 주는 댓글 번호들 (디시 쓰기 칸 쪽 목록과 견줌)
+    const dcChanged = (sig) => { // 디시 쓰기 칸이 든 글 화면의 댓글 목록이 달라짐: 우리 목록과 같으면(그 화면이 처음 댓글을 불러온 것) 그대로, 다르면(방금 등록 · 삭제) 바로 다시 받음
+      if (appSel !== no) return;
+      const ids = String(sig || '').split('|')[0];
+      if (ids && ids === shownIds) return;
+      loadComments(true);
+    };
     const loadComments = (fresh) => {
       if (fresh) cache.delete(no);
       openRowCnt = cmtCount(row);
@@ -2483,6 +2494,7 @@
         const shown = data.list.filter((c) => !dcBlocked({ text: String(c.memo || '').replace(/<[^>]*>/g, ''), nick: c.name, ip: c.ip, uid: c.user_id })); // 디시에서 차단해 둔 사람 · 낱말의 댓글은 뺌
         setCh(Math.max(data.total, data.list.length));
         markRead(no, Math.max(data.total, data.list.length, cmtCount(row)));
+        shownIds = [...new Set(data.list.map((c) => String(c.no)).filter((v) => /^\d+$/.test(v) && v !== '0'))].sort().join(',');
         if (shown.length) cms.replaceChildren(...shown.map((c) => appComment(c, w)));
         else cms.replaceChildren(el('div', 'msg empty', '아직 댓글이 없어요'));
         const at = data.page || 1;
@@ -2572,7 +2584,7 @@
     let wf = null, wshown = false; // wshown = 내가 쓰려고 한 적이 있음(자리 표시 칸을 눌렀거나 글 칸에 커서를 넣음)
     const wload = (show) => {
       if (wf) return;
-      wf = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: () => wshown, keepInView: () => wshown,
+      wf = writeFrame(d.href, dcChanged, { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: () => wshown, keepInView: () => wshown,
         onTyping: (on) => { if (on) wshown = true; dock.classList.toggle('writing', on); }, // '쓰는 중'은 칸이 떠 있는 것만으로는 아님 — 글 칸에 커서 · 글이 있거나 디시콘 창이 열렸을 때
         onReady: () => { if (show && ph.isConnected) { ph.remove(); wf.fr.hidden = false; } } }); // 준비되면 자리 표시 칸 대신 디시 쓰기 칸을 그 자리에
       wf.msg.hidden = wf.fr.hidden = true;
