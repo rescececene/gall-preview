@@ -3022,7 +3022,6 @@
       }
     };
     thm.addEventListener('click', () => { S.writeSkin = S.writeSkin === false; save(); paint(); });
-    const tick2 = setInterval(() => { if (!box.isConnected) clearInterval(tick2); else paint(); }, 1000); // 나중에 생기는 안쪽 틀(편집기)까지
     const close = (done, path) => {
       box.remove();
       if (K === FRAME_KIND.view) { if (no && appSel === no && openReload) openReload(); return; } // 원래 화면에서 댓글을 달았을 수 있으니 댓글만 다시 받음
@@ -3040,23 +3039,51 @@
     shut.addEventListener('click', () => close(false));
     bar.append(el('span', null, K.title), el('small', null, K.note), thm, out, shut);
     paint();
-    let loads = 0;
+    // 디시 원래 화면이 비치지 않게: 틀은 숨겨 둔 채로 불러오고, 화면이 뜨기 시작하자마자 가림 규칙 · 모양을 끼운 뒤(다 불러올 때까지 기다리지 않음) 보여 줌.
+    // 일을 마쳐 디시가 다른 화면(목록 · 글 화면)으로 넘어가면 그 화면이 비치기 전에 바로 닫음.
+    let loads = 0, seenStay = false, shown = false, closed = false;
+    fr.style.visibility = 'hidden';
+    const reveal = () => { if (shown) return; shown = true; fr.style.visibility = ''; msg.hidden = true; };
+    const dress = () => { // 틀 안 화면에 가림 규칙 + 모양을 끼움 (여러 번 불러도 한 번씩만 들어감). 아직 빈 화면이면 false
+      const doc = fr.contentDocument;
+      if (!doc || !doc.documentElement || !/^https?:$/.test(doc.location.protocol)) return false;
+      if (!doc.getElementById('dcp-base')) { const st = doc.createElement('style'); st.id = 'dcp-base'; st.textContent = COMPOSE_CSS; (doc.head || doc.documentElement).append(st); }
+      paint();
+      return true;
+    };
+    const leave = (path) => { if (closed) return; closed = true; close(true, path); };
+    const watch = () => {
+      if (!box.isConnected || closed) return;
+      let ok = false, path = '';
+      try { ok = dress(); path = ok ? fr.contentWindow.location.pathname : ''; } catch (e) { ok = false; }
+      if (ok) {
+        if (K.stay && K.stay.test(path)) seenStay = true;
+        else if (K.stay && seenStay && path) { leave(path); return; } // 일을 마쳐서 목록 · 글 화면으로 넘어가는 중
+        if (fr.contentDocument.readyState !== 'loading') reveal();
+      }
+      setTimeout(watch, shown ? 250 : 40); // 보여 준 뒤에는 느긋하게 (바탕을 바꾸거나 디시가 화면을 고쳐 그릴 때 다시 맞춤)
+    };
     fr.addEventListener('load', () => {
       let path = '';
       try { path = fr.contentWindow.location.pathname; } catch (e) { path = ''; }
       loads++;
-      if (K.stay && loads > 1 && path && !K.stay.test(path)) { close(true, path); return; } // 일을 마쳐서 목록 · 글 화면으로 넘어감
-      try {
-        const st = fr.contentDocument.createElement('style');
-        st.textContent = COMPOSE_CSS;
-        fr.contentDocument.head.append(st);
-        msg.hidden = true;
-        paint();
-      } catch (e) { msg.textContent = K.title + ' 화면을 불러오지 못했어요. [' + K.out + ']를 눌러 주세요.'; }
+      if (!box.isConnected || closed) return;
+      if (K.stay && loads > 1 && path && !K.stay.test(path)) { leave(path); return; } // 일을 마쳐서 목록 · 글 화면으로 넘어감
+      let ok = false;
+      try { ok = dress(); } catch (e) { ok = false; }
+      if (ok) reveal(); // 틀을 처음 붙일 때 빈 화면(about:blank)이 먼저 '다 불러옴'으로 잡히는 것은 넘김 — 진짜 화면이 아님
     });
+    setTimeout(() => { // 아주 느리거나 못 불러올 때: 기다리게만 하지 않고 보여 주고, 화면이 없으면 안내
+      if (!box.isConnected || shown) return;
+      let ok = false;
+      try { ok = dress(); } catch (e) { ok = false; }
+      reveal();
+      if (!ok) { msg.hidden = false; msg.textContent = K.title + ' 화면을 불러오지 못했어요. [' + K.out + ']를 눌러 주세요.'; }
+    }, 8000);
     box.append(bar, msg, fr);
     appEl.append(box);
     fr.src = href;
+    watch();
   }
 
   // ── 새 글 칸: 자동 새로고침으로 들어온 글의 내용을 읽기 창 위쪽에 바로 보여 줌 (보던 글은 아래에 그대로)
