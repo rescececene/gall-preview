@@ -1428,11 +1428,11 @@
     .w.in-app .toast { right: auto; left: calc(var(--rail) + 10px); bottom: 14px; }
     .app { position: fixed; inset: 0; z-index: 2147482000; display: grid; grid-template-columns: var(--rail, 236px) clamp(390px, 31.4vw, 520px) minmax(0, 1fr);
            background: var(--b2); color: var(--f1); font-family: "DCP Pretendard", "Malgun Gothic", sans-serif; font-size: 14px; line-height: 1.45; letter-spacing: -.012em;
-           -webkit-font-smoothing: antialiased; --a: #5865f2; --s: #b5bac1; --d: #80848e; --hot: #f23f43; --warm: #f0b232;
+           -webkit-font-smoothing: antialiased; --a: #5865f2; --s: #b5bac1; --d: #949ba4; --hot: #f23f43; --warm: #f0b232;
            --b0: #1e1f22; --b1: #2b2d31; --b2: #313338; --b3: #383a40; --b4: #404249; --b5: #35373c; --ln: #3a3c43; --ln2: #26282c;
            --f0: #fff; --f1: #f2f3f5; --f2: #e6e8eb; --f3: #dbdee1; --seen: #8e9199; --sb: #1a1b1e; --p1b: #3c4270; --p1f: #c9cdfb; --p2b: #4a3a14; --p2f: #f0b232; }
     /* 밝은 바탕 */
-    .app.light { --s: #4e5058; --d: #6d717a; --b0: #e3e5e8; --b1: #f2f3f5; --b2: #ffffff; --b3: #e1e3e7; --b4: #d4d7dc; --b5: #e8eaed; --ln: #dcdfe3; --ln2: #e6e8eb;
+    .app.light { --s: #4e5058; --d: #5f636b; --b0: #e3e5e8; --b1: #f2f3f5; --b2: #ffffff; --b3: #e1e3e7; --b4: #d4d7dc; --b5: #e8eaed; --ln: #dcdfe3; --ln2: #e6e8eb;
                   --f0: #060607; --f1: #111214; --f2: #2e3338; --f3: #313338; --seen: #9a9da6; --sb: #c4c9ce; --p1b: #e0e3ff; --p1f: #4752c4; --p2b: #fff0d1; --p2f: #a35c00; }
     .app svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .app .ic { display: inline-block; flex: none; width: 16px; height: 16px; }
@@ -1658,7 +1658,7 @@
     .app .sbar .fol.on, .app .sbar .fol.on:hover { color: #23a55a; background: rgba(35, 165, 90, .14); }
     .app.live .stage { container-type: inline-size; container-name: dcpstage; }
     @container dcpstage (max-width: 900px) { .app .sbar button:not(.go) > span:not(.ic) { display: none; } .app .sbar button:not(.go) { padding: 0 10px; } }
-    .app .rh .top .fw { flex: none; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--p1b); color: var(--p1f); font-size: 12px; font-weight: 700; }
+    .app .rh .top .fw { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--p1b); color: var(--p1f); font-size: 12px; font-weight: 700; }
     .app .rh .top .fw[hidden] { display: none; }
     .app .rh .top .fw.off { background: var(--b3); color: var(--s); }
     .app .screen { flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; container-type: size; background: #000; }
@@ -1689,7 +1689,7 @@
     .app .none { margin: auto; color: var(--d); font-size: 15px; text-align: center; line-height: 1.7; }
     .app .rh { padding: 18px 28px 14px; border-bottom: 1px solid var(--ln2); }
     .app .rh .top { display: flex; align-items: center; gap: 8px; color: var(--d); font-size: 12.5px; font-weight: 600; }
-    .app .rh .top em { font-style: normal; padding: 2px 8px; border-radius: 6px; background: var(--b4); color: var(--s); }
+    .app .rh .top em { flex: none; white-space: nowrap; font-style: normal; padding: 2px 8px; border-radius: 6px; background: var(--b4); color: var(--s); }
     .app .rh .top .x { margin-left: auto; display: flex; gap: 6px; }
     .app .rh .top .x :is(a, button) { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--s); }
     .app .rh .top .x :is(a, button):hover { background: var(--b4); color: var(--f0); }
@@ -1791,6 +1791,19 @@
     .app :is(.body, .pb) [data-al="center"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: auto; }
     .app :is(.body, .pb) [data-al="right"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: 0; }
     .app :is(.body, .pb) [data-bg-on] { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    /* 고른 글 줄: 바탕이 밝아지므로 보조 글씨도 한 단계 진하게 */
+    .app .r.on .m { color: var(--s); }
+    /* 키보드로 옮겼을 때 어디에 있는지 (마우스로 누를 때는 안 보임) */
+    .app :is(button, a, select, summary):focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+    .app.light .lh h1 .livebtn { color: #0f6b3c; }
+    .app .srch .st:focus-visible, .app .pager .ln:focus-visible { outline: 2px solid var(--a); outline-offset: 1px; }
+    .app .srch:focus-within { box-shadow: 0 0 0 2px var(--a); }
+    .app.light .lh h1 .livebtn:hover { color: #fff; }
+    @media (prefers-reduced-motion: reduce) { .app .alm, .app .r.in { animation: none !important; } }
+    /* 짤 크게 보기 */
+    .app :is(.body, .pb) img.dcp-pic:not(.dcp-ogpic) { cursor: zoom-in; }
+    .app .zoom { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: rgba(0, 0, 0, .88); cursor: zoom-out; }
+    .app .zoom img { max-width: 96vw; max-height: 94vh; width: auto; height: auto; border-radius: 6px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
     /* 링크 카드 (디시의 og 카드와 같은 짜임: 왼쪽 그림 104px + 제목 · 설명 · 주소) */
     .app :is(.body, .pb) .dcp-og { display: flex; width: min(100%, 640px); height: 105px; margin: 8px 0; border: 1px solid var(--ln); border-radius: 10px; overflow: hidden; background: var(--b1); color: inherit; text-decoration: none; line-height: 1.5; text-align: left; }
     .app :is(.body, .pb) a.dcp-og:hover { border-color: var(--a); }
@@ -2230,7 +2243,7 @@
     appEl.append(box);
   }
   document.addEventListener('keydown', (e) => { // 글쓴이 메뉴가 떠 있으면 Esc 는 그 메뉴만 닫음
-    const m = e.key === 'Escape' && appEl ? appEl.querySelector('.umenu, .ginfo') : null;
+    const m = e.key === 'Escape' && appEl ? appEl.querySelector('.zoom, .umenu, .ginfo') : null;
     if (m) { m.remove(); e.stopImmediatePropagation(); }
   }, true);
 
@@ -2850,7 +2863,7 @@
   //    읽기 창에서 마우스를 움직이거나 굴리는 중 · 댓글이나 글을 쓰는 중에는 넘기지 않고 기다림.
   const FOLLOW_MAX = 12;          // 밀린 글은 이만큼만 기억 (더 밀리면 오래된 것부터 건너뜀)
   let followQ = [], followTimer = 0, followAt = 0, readTouch = 0, mediaWas = false;
-  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock.writing, .cfr, .compose, .cmdk, .umenu, .vlyr.has, .mfr:not([hidden]), .mcfr:not([hidden])') || Date.now() - readTouch < 6000); // 댓글 · 답글 · 글을 쓰는 중이거나 방금 읽기 창에서 움직였으면
+  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock.writing, .cfr, .compose, .cmdk, .umenu, .zoom, .vlyr.has, .mfr:not([hidden]), .mcfr:not([hidden])') || Date.now() - readTouch < 6000); // 댓글 · 답글 · 글을 쓰는 중이거나 방금 읽기 창에서 움직였으면
   const MEDIA_MAX = 15 * 60 * 1000; // 영상을 기다리는 가장 긴 시간
   function mediaBusy() { // 지금 읽는 글에서 저절로 도는 영상(움짤 · 디시 영상)이 아직 한 번 다 안 돌았는지
     if (!appEl || !S.followVid) return false;
@@ -3110,7 +3123,9 @@
           g.href = v.href;
           g.title = v.name;
           const ic = el('i', null, [...v.name][0] || '갤');
-          ic.style.background = RAIL_COLORS[n++ % RAIL_COLORS.length];
+          ic.style.background = RAIL_COLORS[n % RAIL_COLORS.length];
+          const tile = rgbOfHex(RAIL_COLORS[n++ % RAIL_COLORS.length]);
+          ic.style.color = conOf(tile, [27, 29, 36]) >= conOf(tile, [255, 255, 255]) ? '#1b1d24' : '#fff'; // 바탕색에 더 잘 보이는 글자색 (노랑 · 초록 바탕에 흰 글자는 흐렸음)
           g.append(ic, el('span', 'ell', v.name));
           if (canDel && v.del) { // 최근 방문에서 지우기: 디시의 삭제 단추를 그대로 눌러 줌 (목록 · 저장해 둔 것은 디시가 고침)
             const x = el('button', 'gdel');
@@ -3402,6 +3417,27 @@
     syncLive();
     for (const h of flt.heads) loadHead(h); // 지난번에 골라 둔 탭의 글을 채움
     watchAlarms();
+    // 짤 크게 보기: 글 속 그림을 누르면 화면 가득 보여 주고, 다시 누르거나 Esc 로 닫음 (이미 불러온 그 그림 주소 그대로)
+    root0.addEventListener('click', (e) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t) return;
+      const z = t.closest('.zoom');
+      if (z) { z.remove(); return; }
+      const im = t.closest('.read .body img.dcp-pic:not(.dcp-ogpic), .peek .pb img.dcp-pic:not(.dcp-ogpic)');
+      if (!im || !DC_HOST.test(im.currentSrc || im.src || '') || t.closest('a')) return;
+      const box = el('div', 'zoom'), big = el('img');
+      box.title = '누르면 닫혀요 (Esc)';
+      big.alt = '크게 본 짤';
+      big.referrerPolicy = 'no-referrer-when-downgrade';
+      big.src = im.currentSrc || im.src;
+      box.append(big);
+      root0.append(box);
+    });
+    // 아이콘만 있는 단추에 이름을 붙임 (화면 읽어 주는 프로그램용 · 마우스를 올리면 뜨는 설명과 같은 말)
+    const nameIcons = () => { for (const b of root0.querySelectorAll('button[title]:not([aria-label]), a[title]:not([aria-label])')) if (!b.textContent.trim()) b.setAttribute('aria-label', b.title); };
+    let nameT = 0;
+    new MutationObserver(() => { clearTimeout(nameT); nameT = setTimeout(nameIcons, 300); }).observe(root0, { childList: true, subtree: true });
+    nameIcons();
     root0._edge();
     addEventListener('resize', root0._edge);
     const again = () => { if (appEl === root0) root0._fillRail(); };
