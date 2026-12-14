@@ -462,10 +462,10 @@
             const v = el('video', 'dcp-pic');
             v.dataset.all = JSON.stringify(cands);
             v.dataset.at = '0';
-            if (DC_HOST.test(poster || '')) { v.poster = httpsOf(poster); v.dataset.poster = httpsOf(poster); }
-            v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.controls = false;
+            if (DC_HOST.test(poster || '')) v.dataset.poster = httpsOf(poster);
+            v.muted = true; v.loop = true; v.playsInline = true; v.controls = false; v.preload = 'none';
             v.setAttribute('muted', '');
-            v.src = cands[0];
+            // 주소(src) · 멈춘 그림(poster) · 자동 재생은 여기서 안 붙임: 이것은 받아 두는 원본이라 화면에 안 나오는데, 붙여 두면 안 보이는 채로 받아지고 계속 재생됨 → 화면에 쓸 사본을 만들 때(clonePost) 붙임
             into.append(v);
           } else if (!(poster && pic(poster, into))) into.append('[움짤]');
           continue;
@@ -600,6 +600,12 @@
   }
 
   const postCache = new Map(); // 글 번호 -> { at, node } 또는 { promise }
+  const prunePosts = () => { // 5분 지난 것은 다시 안 쓰니 버리고, 그래도 많으면 오래된 것부터 (40개까지) — 안 그러면 오래 켜 둘수록 끝없이 쌓임
+    const now = Date.now();
+    for (const [k, v] of postCache) if (!v.promise && now - v.at >= 300000) postCache.delete(k);
+    let over = postCache.size - 40;
+    for (const [k, v] of postCache) { if (over <= 0) break; if (!v.promise) { postCache.delete(k); over--; } }
+  };
   function getPost(no, url, fast) { // fast = 읽기 창에서 직접 연 글 (간격을 기다리지 않음)
     const c = postCache.get(no);
     if (c && c.promise) {
@@ -612,6 +618,7 @@
       if (fast) wakePump();
     }).then((node) => {
       postCache.set(no, { at: Date.now(), node });
+      prunePosts();
       return node;
     }, (e) => {
       postCache.delete(no);
@@ -626,6 +633,14 @@
     if (tone) paintPost(c, tone);
     c.querySelectorAll('video').forEach((v) => {
       v.muted = true;
+      if (!v.getAttribute('src') && v.dataset.all) { // 받아 둔 원본에는 주소가 없음 → 화면에 쓸 이 사본에만 붙임
+        let all = [];
+        try { all = JSON.parse(v.dataset.all); } catch (e) { all = []; }
+        const u = all[+v.dataset.at || 0];
+        v.removeAttribute('preload');
+        if (v.dataset.poster && DC_HOST.test(v.dataset.poster)) v.poster = v.dataset.poster;
+        if (u && DC_HOST.test(u)) v.src = u;
+      }
       if (S.gifPlay) { v.autoplay = true; v.loop = true; }
       else { v.autoplay = false; v.removeAttribute('autoplay'); v.controls = true; v.preload = 'metadata'; }
     });
@@ -2738,7 +2753,9 @@
     return box;
   }
 
+  let wrIO = null; // 쓰기 칸이 화면 가까이 오는지 지켜보는 것 (글마다 하나)
   function closePost() {
+    if (wrIO) { wrIO.disconnect(); wrIO = null; }
     appSel = null;
     openReload = null;
     if (!appEl) return;
@@ -2913,7 +2930,8 @@
       };
       const press = (which) => { want = which; vload(); vh.hidden = false; if (vbox) hit(); };
       up.type = down.type = 'button';
-      for (const b of [up, down]) b.addEventListener('mouseenter', vload);
+      let vhov = 0; // 마우스가 스치기만 한 것은 넘김 (0.18초 머물 때 미리 불러 둠 — 디시 글 화면을 통째로 불러오는 일이라)
+      for (const b of [up, down]) { b.addEventListener('mouseenter', () => { clearTimeout(vhov); vhov = setTimeout(vload, 180); }); b.addEventListener('mouseleave', () => clearTimeout(vhov)); }
       up.addEventListener('click', () => press('up'));
       down.addEventListener('click', () => press('down'));
       // 공유 · 스크랩 · 신고: 그 글 화면의 진짜 단추 줄(.recom_bottom_box)을 안 보이게 불러 두고, 누르면 디시 단추를 한 번 대신 눌러 줌.
@@ -3085,7 +3103,9 @@
       wf.msg.hidden = wf.fr.hidden = true;
       dock.append(wf.msg, wf.fr);
     };
-    ph.addEventListener('mouseenter', () => wload(false));
+    let phov = 0;
+    ph.addEventListener('mouseenter', () => { clearTimeout(phov); phov = setTimeout(() => wload(false), 180); });
+    ph.addEventListener('mouseleave', () => clearTimeout(phov));
     ph.addEventListener('click', () => {
       const first = !wf;
       wload(false);
@@ -3097,7 +3117,20 @@
       wf.focus();
     });
     // 내가 연 글에는 디시 쓰기 칸을 바로 불러와 보여 줌 (누르지 않아도 됨 · 커서는 가져가지 않음). 글을 빠르게 넘길 때는 건너뛰려고 잠깐 뒤에, 자동으로 열린 글은 전처럼 누를 때.
-    if (S.wrAuto && !auto) setTimeout(() => { if (appSel === no && dock.isConnected) wload(true); }, 900);
+    // 디시 글 화면을 통째로 한 번 더 불러오는 일이라, 쓰기 칸이 화면 가까이(아래로 700px 안) 왔을 때만 — 긴 글 · 댓글 많은 글을 위쪽만 보고 넘기면 안 불러옴
+    if (wrIO) { wrIO.disconnect(); wrIO = null; }
+    if (S.wrAuto && !auto) setTimeout(() => {
+      if (appSel !== no || !dock.isConnected || wf) return;
+      if (typeof IntersectionObserver !== 'function') { wload(true); return; }
+      if (wrIO) wrIO.disconnect();
+      const io = wrIO = new IntersectionObserver((es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        if (wrIO === io) wrIO = null;
+        if (appSel === no && dock.isConnected) wload(true);
+      }, { root: dock.closest('.scroll'), rootMargin: '0px 0px 700px 0px' });
+      io.observe(dock);
+    }, 900);
   }
 
   // 디시 글쓰기 화면에서 위 · 아래 군더더기만 가림 (글쓰기 칸 자체는 건드리지 않음)
@@ -3532,12 +3565,19 @@
   function liveHint(err) {
     const box = el('div', 'hint'), em = el('em', null, err || '');
     em.hidden = !err;
-    box.append(el('b', null, '영상을 틀어 놓고 갤을 봐요'), el('p', null, '위 칸에 유튜브 영상이나 생방송 주소를 붙여 넣고 엔터를 누르세요. 옆 칸에는 새 글이 저절로 올라오고, 글을 누르면 영상 옆에 펼쳐져요.'), em);
+    box.append(el('b', null, '영상을 틀어 놓고 갤을 봐요'), el('p', null, '위 칸에 유튜브 영상이나 생방송 주소를 붙여 넣고 엔터를 누르세요. 낱말을 넣으면 유튜브 검색 결과가 새 탭으로 열려요. 옆 칸에는 새 글이 저절로 올라오고, 글을 누르면 영상 옆에 펼쳐져요.'), em);
     return box;
   }
   function playLive(raw) { // 주소 칸에서 [틀기]
     const v = String(raw || '').trim();
     if (v && liveSrc(v)) { change('liveUrl', v); return true; }
+    if (v && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^[\w-]+(\.[\w-]+)+([/?#]|$)/.test(v)) { // 주소가 아니라 낱말 → 유튜브 검색 결과를 새 탭으로 (볼 영상의 주소를 복사해 와서 붙여 넣으면 됨)
+      window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(v), '_blank', 'noopener');
+      const t = el('div', 'toast', '유튜브 검색 결과를 새 탭에 열었어요. 볼 영상의 주소를 복사해 와서 여기에 붙여 넣으세요.');
+      wrap.append(t);
+      setTimeout(() => t.remove(), 6000);
+      return false;
+    }
     const why = !v ? '영상 주소를 넣어 주세요.' : /youtube\.com\/(@|c\/|channel\/|user\/)/i.test(v) ? '채널 주소는 못 틀어요. 방송 화면(영상) 주소를 넣어 주세요.' : /dcinside\./i.test(v) ? '디시 주소는 틀 수 없어요. 영상 주소를 넣어 주세요.' : 'https:// 로 시작하는 영상 주소를 넣어 주세요.';
     const screen = appEl && appEl.querySelector('.screen');
     if (screen && !screen.querySelector('.vid')) screen.replaceChildren(liveHint(why));
@@ -3985,7 +4025,7 @@
     const stage = el('section', 'stage'), sbar = el('div', 'sbar'), tag = el('div', 'tag'), form = el('form'), url = el('input'), go = el('button', 'go', '틀기'), screen = el('div', 'screen');
     tag.append(el('i'), '영상중계');
     url.type = 'text';
-    url.placeholder = '유튜브 영상 · 생방송 주소를 붙여 넣으세요';
+    url.placeholder = '유튜브 주소 붙여 넣기 · 낱말을 넣으면 유튜브 검색';
     url.spellcheck = false;
     url.autocomplete = 'off';
     go.type = 'submit';
