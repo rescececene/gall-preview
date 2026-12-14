@@ -1,8 +1,8 @@
-갤 미리보기 베타 1.7.9 — 검사 결과
+갤 미리보기 베타 1.7.10 — 검사 결과
 
-파일          gall-preview-beta-v1.7.9.zip
-크기          2,784,277 바이트
-지문 값       46D4914AFBA20CED2B91E897F9857813556C7EC1BDA0CDEDAE80E23939CD1AA6   (SHA-256)
+파일          gall-preview-beta-v1.7.10.zip
+크기          2,784,775 바이트
+지문 값       25ED437E4664D6642E2EC0A4A36A80CD5C7B44C822ED795E726DE4946B50A0F6   (SHA-256)
 
 ■ 윈도우 백신(Microsoft Defender) 검사
   결과        위협 없음 (found no threats) — zip 파일과 압축을 푼 폴더 모두
@@ -10,11 +10,11 @@
   백신 판      엔진 4.18.26100.4 · 정의 파일 1.465.81.0
 
 ■ 여러 백신으로 한꺼번에 본 결과 (바이러스토탈)
-  https://www.virustotal.com/gui/file/46d4914afba20ced2b91e897f9857813556c7ec1bda0cdedae80e23939cd1aa6
+  https://www.virustotal.com/gui/file/25ed437e4664d6642e2ec0a4a36a80cd5c7b44c822ed795e726de4946b50a0f6
   (이 주소는 위 지문 값의 파일에 대한 결과입니다. 한 글자라도 다른 파일은 이 주소에 나오지 않습니다.)
 
 ■ 받은 파일이 진짜인지 확인하는 법 (윈도우)
   1. zip 파일이 있는 폴더의 주소창에 powershell 을 입력해 창을 엽니다.
   2. 아래 줄을 붙여 넣고 엔터를 누릅니다.
-       Get-FileHash -Algorithm SHA256 .\gall-preview-beta-v1.7.9.zip
+       Get-FileHash -Algorithm SHA256 .\gall-preview-beta-v1.7.10.zip
   3. 나온 값이 위의 '지문 값'과 같으면 진짜입니다. 다르면 누가 고친 파일이니 쓰지 마세요.

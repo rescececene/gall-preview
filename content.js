@@ -1035,7 +1035,10 @@
     .dcp-keep .cmt_txt_cont { float: none !important; width: auto !important; margin: 0 0 0 144px !important; }
     .dcp-keep .cmt_write, .dcp-keep .cmt_cont_bottm { width: auto !important; }
     .dcp-keep textarea { width: 100% !important; box-sizing: border-box !important; }
-    .dcp-keep.cmt_edit .cmt_txt_cont { margin-left: 0 !important; } /* 댓글 수정 칸: 디시가 닉네임 칸 · 글 칸을 나란히(flex) 놓음 → 왼쪽 여백을 또 주면 사이가 벌어짐 */`;
+    .dcp-keep.cmt_edit .cmt_txt_cont { margin-left: 0 !important; } /* 댓글 수정 칸: 디시가 닉네임 칸 · 글 칸을 나란히(flex) 놓음 → 왼쪽 여백을 또 주면 사이가 벌어짐 */
+    /* 디시콘 · 글자콘 창: 디시는 누른 단추 바로 뒤에 붙여 그 줄 기준으로 띄움(폭 640px) → 좁은 칸에서는 오른쪽이 잘림. 쓰기 칸 바로 아래 왼쪽 끝에 놓고, 칸이 더 좁으면 줄여서 다 보이게 함 (자리 · 배율은 writeFrame 이 잼) */
+    html.dcp-popfix #div_con, html.dcp-popfix #div_txtcon { position: fixed !important; left: 0 !important; right: auto !important; bottom: auto !important; margin: 0 !important;
+      zoom: var(--dcp-pop-zoom, 1); top: calc(var(--dcp-pop-top, 120px) / var(--dcp-pop-zoom, 1)) !important; }`;
 
   // 글 화면을 작은 칸에 불러와 디시의 쓰기 칸만 보이게 한 것을 돌려줌. onPosted = 댓글이 등록됐을 때 부를 것.
   function writeFrame(href, onPosted, opt) {
@@ -1080,9 +1083,16 @@
       doc.head.append(base);
       msg.hidden = true;
       const win = doc.defaultView;
+      const popfix = target.matches('.cmt_write_box, .cmt_edit'); // 댓글 · 답글 · 수정 쓰기 칸일 때: 디시콘 · 글자콘 창 자리를 맞춤
+      if (popfix) doc.documentElement.classList.add('dcp-popfix');
       let lastH = -1;
       const fit = () => {
         let h = target.getBoundingClientRect().height;
+        if (popfix) {
+          const de = doc.documentElement;
+          de.style.setProperty('--dcp-pop-top', Math.ceil(h + 4) + 'px');                                              // 쓰기 칸 바로 아래
+          de.style.setProperty('--dcp-pop-zoom', String(Math.round(Math.min(1, Math.max(0.5, (de.clientWidth - 2) / 642)) * 1000) / 1000)); // 칸이 640px 보다 좁으면 그만큼 줄임
+        }
         if (opt.fitAll) for (const k of target.querySelectorAll('*')) { const r = k.getBoundingClientRect(); if (r.width > 0 && r.height > 0) h = Math.max(h, r.bottom + 6); } // 그 칸 안에 뜨는 창(차단 사유 등)까지
         for (const id of ['#div_con', '#div_txtcon', '#cmt_delpw_box']) { // 디시콘 · 글자콘 창이 열리면 그 아래 끝까지 칸을 늘림
           const pop = doc.querySelector(id);
@@ -1829,6 +1839,9 @@
     .dcp-keep .btn_cmt_edit_cancel { background: #383a40 !important; border: 0 !important; color: #b5bac1 !important; border-radius: 8px !important; }
     .dcp-keep .btn_cmt_edit_save { background: #5865f2 !important; border: 0 !important; color: #fff !important; border-radius: 8px !important; }
     .dcp-keep .cmt_timer { color: #b5bac1 !important; }
+    /* 디시콘 · 글자콘 창도 어둡게: 창을 통째로 뒤집고(흰 바탕 → 어두운 회색), 디시콘 그림 · 글자콘 미리보기 · 색 고르는 동그라미는 원래 색으로 되돌림 */
+    #div_con, #div_txtcon { filter: invert(.9) hue-rotate(180deg) !important; border-radius: 10px !important; }
+    #div_con img, #div_con video, #div_txtcon img, #div_txtcon video, #div_txtcon .coment_dccon_txt, #div_txtcon .btn_color, #div_con .btn_blue, #div_txtcon .btn_blue { filter: invert(1) contrast(1.25) hue-rotate(180deg) !important; }
   `;
 
   // 디시 추천 칸을 새 화면 색에 맞춤 (아래 줄의 실베추 · 펌 · 공유 · 스크랩 · 신고는 원래 화면에서)
