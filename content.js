@@ -233,6 +233,119 @@
   document.addEventListener('click', vidClick);
   document.addEventListener('error', picError, true);
 
+  // ── 글 본문의 색 · 양식: 글쓴이가 넣은 것 가운데 아래 것만 골라 표시(data-*)로 옮겨 두고, 보여 줄 때 바탕에 맞춰 입힘 (그 밖의 꾸밈 · 프로그램은 버림)
+  let colorCtx = null;
+  const hexOf = (v) => { // 색 값(이름 · #abc · rgb() 등) → '#rrggbb' (모르는 값 · 거의 투명한 색이면 '')
+    v = String(v || '').trim();
+    if (!v || v.length > 64 || /^(inherit|initial|unset|revert|currentcolor|transparent|windowtext|-webkit-)/i.test(v)) return '';
+    try {
+      if (!colorCtx) colorCtx = document.createElement('canvas').getContext('2d');
+      colorCtx.fillStyle = '#010203'; colorCtx.fillStyle = v;
+      let out = colorCtx.fillStyle;
+      if (out === '#010203') { colorCtx.fillStyle = '#030201'; colorCtx.fillStyle = v; out = colorCtx.fillStyle; if (out === '#030201') return ''; }
+      if (/^#[0-9a-f]{6}$/.test(out)) return out;
+      const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(out);
+      return m && +m[4] >= 0.5 ? '#' + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, '0')).join('') : '';
+    } catch (e) { return ''; }
+  };
+  const sizeOf = (css, attr) => { // 글자 크기 → 'a배수'(디시 본문 기본 13px 에 대한 배수) 또는 'e배수'(둘레 글자에 대한 배수) · 없으면 ''
+    const KEY = { 'xx-small': 9, 'x-small': 10, small: 13, medium: 16, large: 18, 'x-large': 24, 'xx-large': 32, 'xxx-large': 48 }, FONT = [0, 10, 13, 16, 18, 24, 32, 48];
+    const fit = (kind, r) => (r > 0 && isFinite(r) ? kind + (Math.round(Math.min(3.2, Math.max(0.7, r)) * 100) / 100) : '');
+    const v = String(css || '').trim().toLowerCase(), a = String(attr || '').trim();
+    let m;
+    if ((m = /^([\d.]+)px$/.exec(v))) return fit('a', +m[1] / 13);
+    if ((m = /^([\d.]+)pt$/.exec(v))) return fit('a', +m[1] * 4 / 3 / 13);
+    if (KEY[v]) return fit('a', KEY[v] / 13);
+    if ((m = /^([\d.]+)r?em$/.exec(v))) return fit('e', +m[1]);
+    if ((m = /^([\d.]+)%$/.exec(v))) return fit('e', +m[1] / 100);
+    if (v === 'smaller') return 'e0.83';
+    if (v === 'larger') return 'e1.2';
+    if ((m = /^([+-])([1-7])$/.exec(a))) return fit('e', Math.pow(1.2, (m[1] === '+' ? 1 : -1) * +m[2]));
+    if (/^[1-7]$/.test(a)) return fit('a', FONT[+a] / 13);
+    return '';
+  };
+  const HEAD_FS = { H1: 'e2', H2: 'e1.5', H3: 'e1.17', H5: 'e0.83', H6: 'e0.75' };
+  const fmtOf = (n, tag) => { // 이 칸에 글쓴이가 넣은 색 · 양식 (없으면 빈 것)
+    const st = n.style, f = {};
+    let v;
+    if ((v = hexOf(st.color || (tag === 'FONT' ? n.getAttribute('color') : '')))) f.c = v;
+    if ((v = hexOf(st.backgroundColor || n.getAttribute('bgcolor')))) f.bg = v;
+    if ((v = sizeOf(st.fontSize, tag === 'FONT' ? n.getAttribute('size') : '') || HEAD_FS[tag])) f.fs = v;
+    const w = String(st.fontWeight || '');
+    if (tag === 'B' || tag === 'STRONG' || tag === 'TH' || /^H[1-6]$/.test(tag) || w === 'bold' || w === 'bolder' || +w >= 600) f.b = '1';
+    else if (w === 'normal' || w === 'lighter' || (+w > 0 && +w <= 500)) f.b = '0';
+    if (tag === 'I' || tag === 'EM' || st.fontStyle === 'italic' || st.fontStyle === 'oblique') f.i = '1';
+    const td = String(st.textDecorationLine || st.textDecoration || '');
+    const u = (tag === 'U' || tag === 'INS' || /underline/.test(td) ? 'u' : '') + (tag === 'S' || tag === 'STRIKE' || tag === 'DEL' || /line-through/.test(td) ? 's' : '');
+    if (u) f.u = u;
+    const al = tag === 'CENTER' ? 'center' : String(st.textAlign || n.getAttribute('align') || '').toLowerCase();
+    if (/^(center|right|left|justify)$/.test(al)) f.al = al;
+    if (tag === 'A') { // 링크: http(s) 주소만 (프로그램을 돌리는 주소는 버림)
+      try { const h = new URL(n.getAttribute('href') || '', location.href); if (/^https?:$/.test(h.protocol)) f.href = h.href; } catch (e) { /* 주소가 아니면 글자로만 */ }
+    }
+    return f;
+  };
+  const rgbOfHex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lumOf = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const conOf = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const hslOf = ([r, g, b]) => {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const sat = d / (1 - Math.abs(2 * l - 1));
+    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, sat, l];
+  };
+  const rgbOfHsl = ([h, sat, l]) => {
+    const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+    const t = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return t.map((k) => Math.round((k + m) * 255));
+  };
+  const DARK_BG = [49, 51, 56];
+  const onDark = (hex) => { // 흰 바탕에 맞춰 고른 글자 색을 어두운 바탕용으로: 밝기를 뒤집고(검정 → 흰색 · 흰색 → 바탕색), 원래만큼 또렷하지 않으면 조금씩 밝힘
+    const rgb = rgbOfHex(hex), [h, sat, l] = hslOf(rgb);
+    const want = Math.min(4.5, conOf(rgb, [255, 255, 255])); // 원래 흰 바탕에서 또렷했던 만큼만 (일부러 숨긴 흰 글씨는 그대로 숨김)
+    let L = 0.2 + 0.75 * (1 - l), out = rgbOfHsl([h, sat, L]);
+    for (let i = 0; i < 16 && L < 0.97 && conOf(out, DARK_BG) < want; i++) { L = Math.min(0.97, L + 0.05); out = rgbOfHsl([h, sat, L]); }
+    return 'rgb(' + out.join(', ') + ')';
+  };
+  function paintPost(box, tone) { // 받아 둔 글에 적어 둔 표시(data-*)를 지금 바탕에 맞는 모양으로 입힘 (바탕이 바뀌면 다시 불러도 됨)
+    const dark = tone === 'dark', HEX = /^#[0-9a-f]{6}$/;
+    for (const e of box.querySelectorAll('[data-bg]')) { // 바탕색(형광펜 등): 흰색에 가까운 것은 '바탕 없음'으로 봄 — 긁어 붙인 글에 흔함
+      const hex = e.dataset.bg, hsl = HEX.test(hex) ? hslOf(rgbOfHex(hex)) : null;
+      const keep = !!hsl && !(hsl[2] > 0.92 && hsl[1] < 0.35);
+      e.style.backgroundColor = keep ? hex : '';
+      if (keep) { e.dataset.bgOn = '1'; e.style.color = lumOf(rgbOfHex(hex)) > 0.4 ? '#1b1d24' : '#ffffff'; } // 그 위의 글자는 디시에서처럼 (밝은 바탕 → 어두운 글자)
+      else { delete e.dataset.bgOn; e.style.color = ''; }
+    }
+    for (const e of box.querySelectorAll('[data-c]')) {
+      const hex = e.dataset.c;
+      if (!HEX.test(hex)) continue;
+      e.style.color = !dark || e.closest('[data-bg-on]') ? hex : onDark(hex); // 바탕색이 깔린 곳은 원래 색 그대로
+    }
+    for (const e of box.querySelectorAll('[data-fs]')) {
+      const m = /^([ae])(\d(?:\.\d{1,2})?)$/.exec(e.dataset.fs);
+      if (m) e.style.fontSize = m[1] === 'a' ? 'calc(var(--dcp-fs, 16px) * ' + m[2] + ')' : m[2] + 'em';
+    }
+    for (const e of box.querySelectorAll('[data-b]')) e.style.fontWeight = e.dataset.b === '1' ? '700' : '400';
+    for (const e of box.querySelectorAll('[data-i]')) e.style.fontStyle = 'italic';
+    for (const e of box.querySelectorAll('[data-u]')) e.style.textDecoration = ((e.dataset.u.includes('u') ? 'underline ' : '') + (e.dataset.u.includes('s') ? 'line-through' : '')).trim();
+    for (const e of box.querySelectorAll('[data-al]')) if (/^(center|right|left|justify)$/.test(e.dataset.al)) e.style.textAlign = e.dataset.al;
+    for (const e of box.querySelectorAll('span[data-href]')) { // 링크는 새 탭으로
+      let ok = false;
+      try { ok = /^https?:$/.test(new URL(e.dataset.href).protocol); } catch (err) { ok = false; }
+      if (!ok) continue;
+      const a = el('a', 'dcp-a');
+      a.href = e.dataset.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      for (const k of Object.keys(e.dataset)) a.dataset[k] = e.dataset[k];
+      a.style.cssText = e.style.cssText;
+      a.append(...e.childNodes);
+      e.replaceWith(a);
+    }
+  }
+
   function bodyInto(target, src) {
     let pics = 0, vids = 0, chars = 0, cut = false;
     const pic = (url, into) => {
@@ -252,7 +365,11 @@
         if (cut) return;
         if (n.nodeType === 3) {
           const t = n.nodeValue.replace(/\s+/g, ' ');
-          if (!t.trim()) continue;
+          if (!t.trim()) { // 빈칸뿐인 조각: 낱말 칸과 낱말 칸 사이의 띄어쓰기는 살림 (안 그러면 색이 다른 낱말끼리 붙어 버림)
+            const lc = into.lastChild;
+            if (lc && !(lc.nodeType === 1 && (lc.tagName === 'DIV' || lc.tagName === 'BR')) && !(lc.nodeType === 3 && /\s$/.test(lc.nodeValue))) into.append(' ');
+            continue;
+          }
           chars += t.length;
           if (chars > 3000) { into.append(t.slice(0, 200) + ' …'); cut = true; return; }
           into.append(t);
@@ -299,8 +416,10 @@
           } else into.append('[영상]');
           continue;
         }
-        if (BLOCKS.has(tag)) {
-          const d = el('div');
+        const f = fmtOf(n, tag), blk = BLOCKS.has(tag) || tag === 'CENTER';
+        if (blk || Object.keys(f).length) { // 줄 단위 칸이거나 글쓴이가 색 · 양식을 넣은 칸 → 표시만 옮겨 둠 (모양은 보여 줄 때 paintPost 가 입힘)
+          const d = el(blk ? 'div' : 'span');
+          for (const k of Object.keys(f)) if (blk || k !== 'al') d.dataset[k] = f[k];
           walk(n, d);
           if (d.childNodes.length) into.append(d);
           continue;
@@ -324,6 +443,7 @@
     bodyInto(box, src);
     box.dataset.up = (doc.querySelector('.up_num')?.textContent || '').trim();
     box.dataset.down = (doc.querySelector('.down_num')?.textContent || '').trim();
+    box.dataset.upfix = (doc.querySelector('.sup_num .smallnum')?.textContent || '').trim(); // 추천한 고정닉 수
     const tools = [...doc.querySelectorAll('.view_bottom_btnbox button, .view_bottom_btnbox a')].map((b) => b.textContent.replace(/\s+/g, ''));
     if (tools.includes('수정')) box.dataset.mod = '1'; // 디시가 보여 줄 때만 (내 글이거나 비밀번호로 쓴 글)
     if (tools.includes('삭제')) box.dataset.del = '1';
@@ -348,8 +468,9 @@
     pump();
     return promise;
   }
-  const clonePost = (node, play) => { // 받아 둔 글 내용을 화면에 쓸 사본 (움짤 · 영상 설정 반영) · play = 읽기 창처럼 바로 재생해도 되는 자리
+  const clonePost = (node, play, tone) => { // 받아 둔 글 내용을 화면에 쓸 사본 (움짤 · 영상 설정 반영) · play = 읽기 창처럼 바로 재생해도 되는 자리 · tone = 'dark' | 'light' 를 주면 글쓴이의 색 · 양식을 그 바탕에 맞춰 입힘
     const c = node.cloneNode(true);
+    if (tone) paintPost(c, tone);
     c.querySelectorAll('video').forEach((v) => {
       v.muted = true;
       if (S.gifPlay) { v.autoplay = true; v.loop = true; }
@@ -1593,6 +1714,24 @@
     .app .dock .dcp-in-msg { padding: 12px 4px; color: var(--d); font-size: 13.5px; }
     .app .dock .dcp-in-msg[hidden] { display: none; }
     .app .dock iframe { display: block; width: 100%; border: 0; border-radius: 10px; background: var(--b2); }
+    /* 미리 불러 둔 디시 칸(hidden)은 누르기 전까지 정말로 안 보이게 — 위의 'iframe { display: block }' 규칙들이 hidden 을 이겨서 마우스만 올려도 칸이 비쳤음 */
+    .app iframe[hidden] { display: none !important; }
+    /* 글 본문: 글쓴이가 넣은 색 · 양식 (paintPost 가 입힘) */
+    .app .body { --dcp-fs: 16px; }
+    .app .peek .pb { --dcp-fs: 15px; }
+    .app :is(.body, .pb) a.dcp-a { color: var(--p1f); text-decoration: underline; text-underline-offset: 2px; }
+    .app :is(.body, .pb) a.dcp-a:hover { color: var(--f0); }
+    .app :is(.body, .pb) [data-al="center"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: auto; }
+    .app :is(.body, .pb) [data-al="right"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: 0; }
+    .app :is(.body, .pb) [data-bg-on] { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    /* 추천 · 비추천 단추의 숫자 */
+    .app .vote button b { margin-left: 6px; font-size: 14.5px; font-weight: 800; color: var(--f0); }
+    .app .vote button.vup b { color: inherit; }
+    .app .vote button small { margin-left: 9px; font-size: 11.5px; font-weight: 600; opacity: .8; }
+    .app .vote button small[hidden] { display: none; }
+    .app .vote button.vup.on { box-shadow: inset 0 0 0 2px var(--a); }
+    .app .vote .vhold { flex: 0 0 100%; }
+    .app .vote .vhold[hidden] { display: none; }
     /* 글 아래: 공유 · 스크랩 · 신고 (디시가 띄우는 창을 그 아래에 불러옴) */
     .app .vote button.va { padding: 0 10px; background: none; color: var(--d); font-weight: 600; }
     .app .vote button.va:hover { background: var(--b1); color: var(--f0); filter: none; }
@@ -1638,6 +1777,16 @@
     .app .ginfo .grel a { height: 26px; padding: 0 10px; border-radius: 13px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 600; line-height: 26px; }
     .app .ginfo .grel a:hover { color: var(--f0); }
     .app .ginfo .grel em { font-style: normal; font-size: 12.5px; color: var(--d); }
+    /* 왼쪽 칸: 최근 방문 지우기 */
+    .app .g .gdel { flex: none; width: 22px; height: 22px; margin-left: auto; margin-right: -2px; border-radius: 6px; display: none; place-items: center; color: var(--d); }
+    .app .g:hover .gdel { display: grid; }
+    .app .g .gdel:hover { background: var(--b4); color: var(--f0); }
+    .app .g .gdel .ic { display: block; width: 12px; height: 12px; }
+    .app .rail h6 { display: flex; align-items: center; }
+    .app .rail h6 button { margin-left: auto; height: 20px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 600; color: var(--d); opacity: 0; }
+    .app .rail:hover h6 button, .app .rail h6 button:focus-visible { opacity: 1; }
+    .app .rail h6 button:hover { background: var(--b1); color: var(--f0); }
+    .w.slim .app .g .gdel, .w.slim .app .rail h6 button { display: none !important; }
     /* 왼쪽 칸 아래: 로그인 · 로그아웃 */
     .app .me .login { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; border-radius: 8px; color: var(--s); font-size: 13px; font-weight: 600; }
     .app .me .login:hover { background: var(--b1); color: var(--f0); }
@@ -2092,33 +2241,49 @@
 
     getPost(no, d.href).then((node) => {
       if (appSel !== no) return;
-      body.replaceChildren(...clonePost(node, !auto).childNodes); // 자동으로 연 글에서는 유튜브를 저절로 틀지 않음
+      body.replaceChildren(...clonePost(node, !auto, S.appLight ? 'light' : 'dark').childNodes); // 자동으로 연 글에서는 유튜브를 저절로 틀지 않음
       const mine = !!w.uid && w.uid === myUid(); // 내가 쓴 글일 때만 (비밀번호로 쓴 글은 [디시 화면]에서 수정 · 삭제)
       bMod.hidden = !(mine && node.dataset.mod);
       bDel.hidden = !(mine && node.dataset.del);
-      const up = el('button', null, '추천 ' + (node.dataset.up || d.rec || 0)), down = el('button', null, '비추천 ' + (node.dataset.down || 0));
-      // 누르면 그 글 화면의 진짜 추천 칸을 여기에 불러오고, 누른 쪽 버튼을 한 번 대신 눌러 줌. 결과 알림 · 자동입력 방지는 디시 것이 그대로 뜸.
-      // 마우스를 올리면 디시 추천 칸을 미리 불러 두고(안 보이게), 누르면 그 칸의 버튼을 한 번 대신 눌러 줌. 결과 알림 · 자동입력 방지는 디시 것이 그대로 뜸.
+      // 추천 · 비추천: 단추에 지금 숫자를 보여 주고, 누르면 그 글 화면의 진짜 추천 칸(안 보이게 불러 둠)의 단추를 한 번 대신 눌러 줌.
+      // 숫자는 디시가 그 칸에 고쳐 적는 것을 그대로 옮김 (결과 알림은 디시 것이 그대로 뜸). 마우스를 올리면 미리 불러 두고, 그때 숫자도 지금 것으로 맞춤.
+      const up = el('button', 'vup'), down = el('button', 'vdn'), upN = el('b', null, '0'), downN = el('b', null, '0'), upFix = el('small'), vh = el('div', 'vhold');
+      const setCnt = (u, fx, dn) => {
+        if (u !== '') upN.textContent = u;
+        if (dn !== '') downN.textContent = dn;
+        if (fx !== '') { upFix.textContent = '고정닉 ' + fx; upFix.hidden = false; }
+      };
+      upFix.hidden = vh.hidden = true;
+      upFix.title = '추천한 고정닉 수';
+      up.append('추천 ', upN, ' ', upFix);
+      down.append('비추천 ', downN);
+      setCnt(node.dataset.up || d.rec || '', node.dataset.upfix || '', node.dataset.down || '');
       let vf = null, vbox = null, want = '';
-      const hit = () => { const b = vbox.querySelector(want === 'up' ? '.btn_recom_up' : '.btn_recom_down'); want = ''; if (b) b.click(); };
+      const readDc = () => { // 디시 추천 칸에 적힌 지금 숫자를 단추로 옮김
+        if (!vbox) return;
+        const t = (q) => (vbox.querySelector(q)?.textContent || '').trim();
+        setCnt(t('.up_num'), t('.sup_num .smallnum'), t('.down_num'));
+        up.classList.toggle('on', !!vbox.querySelector('.btn_recom_up.on'));
+        if (t('.up_num')) node.dataset.up = t('.up_num'); // 이 글을 다시 열어도 고친 숫자가 보이게
+        if (t('.down_num')) node.dataset.down = t('.down_num');
+        if (t('.sup_num .smallnum')) node.dataset.upfix = t('.sup_num .smallnum');
+      };
+      const hit = () => { const b = vbox.querySelector(want === 'up' ? '.btn_recom_up' : '.btn_recom_down'); want = ''; if (b) b.click(); readDc(); };
       const vload = () => {
         if (vf) return;
         vf = writeFrame(d.href, null, { pick: '.btn_recommend_box', css: S.appLight ? APP_VOTE_CSS_L : APP_VOTE_CSS, title: '추천 · 비추천', loading: '디시 추천 버튼 불러오는 중',
-          fail: '추천 버튼을 불러오지 못했어요. 오른쪽 위 화살표로 원래 화면에서 눌러 주세요.',
-          onReady: (doc, target) => { vbox = target; if (want) hit(); } });
-        vf.msg.hidden = vf.fr.hidden = true;
-        vote.prepend(vf.msg, vf.fr);
+          fail: '추천 버튼을 불러오지 못했어요. 위쪽 [디시 화면]에서 눌러 주세요.',
+          onReady: (doc, target) => {
+            vbox = target;
+            new doc.defaultView.MutationObserver(readDc).observe(target, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+            readDc();
+            if (want) hit();
+          } });
+        vf.fr.hidden = true; // 디시 추천 칸은 보이지 않게 두고 숫자만 옮김
+        vh.append(vf.msg, vf.fr);
       };
-      const press = (which) => {
-        want = which;
-        vload();
-        up.remove();
-        down.remove();
-        vf.fr.hidden = false;
-        if (vbox) hit(); else vf.msg.hidden = false;
-      };
+      const press = (which) => { want = which; vload(); vh.hidden = false; if (vbox) hit(); };
       up.type = down.type = 'button';
-      up.className = 'vup';
       for (const b of [up, down]) b.addEventListener('mouseenter', vload);
       up.addEventListener('click', () => press('up'));
       down.addEventListener('click', () => press('down'));
@@ -2156,7 +2321,7 @@
         b.addEventListener('click', () => { awant = kind; aload(); vlyr.hidden = false; if (abox) ahit(); });
         return b;
       };
-      vote.replaceChildren(up, down, mkA('share', '이 글 공유 (디시의 공유하기 창)', true), mkA('scrap', '이 글 스크랩 (디시 스크랩에 저장)'), mkA('report', '이 글 신고 (디시의 신고하기 창)'));
+      vote.replaceChildren(up, down, mkA('share', '이 글 공유 (디시의 공유하기 창)', true), mkA('scrap', '이 글 스크랩 (디시 스크랩에 저장)'), mkA('report', '이 글 신고 (디시의 신고하기 창)'), vh);
     }, () => { if (appSel === no) body.replaceChildren(el('div', 'msg', '글 내용을 못 불러왔어요. 오른쪽 위 화살표로 원래 화면에서 열어 보세요.')); });
 
     let cPages = 1; // [댓글 더 보기]로 펼쳐 둔 쪽 수
@@ -2413,7 +2578,7 @@
     box.replaceChildren(ph, pb);
     box.hidden = false;
     if (!d.href) { pb.replaceChildren(el('div', 'msg', '이 글은 여기서 못 보여 드려요')); return; }
-    getPost(no, d.href).then((node) => { if (peekList[peekAt] === no && pb.isConnected) pb.replaceChildren(...clonePost(node).childNodes); },
+    getPost(no, d.href).then((node) => { if (peekList[peekAt] === no && pb.isConnected) pb.replaceChildren(...clonePost(node, false, S.appLight ? 'light' : 'dark').childNodes); },
       () => { if (peekList[peekAt] === no && pb.isConnected) pb.replaceChildren(el('div', 'msg', '글 내용을 못 불러왔어요')); });
   }
 
@@ -2711,7 +2876,7 @@
           const a = li.querySelector('a[href]');
           if (!a || !/^https?:\/\/([a-z0-9-]+\.)*dcinside\.com\//i.test(a.href) && !sameSite(a.href) || seen.has(a.href) || out.length >= max) continue;
           seen.add(a.href);
-          out.push({ name: a.textContent.trim(), href: a.href, cur: !!GALL && cur.test(a.href) });
+          out.push({ name: a.textContent.trim(), href: a.href, cur: !!GALL && cur.test(a.href), del: li.querySelector('button.btn_visit_del') }); // del = 디시가 그 줄에 붙여 둔 삭제 단추 (최근 방문에만 있음)
         }
         return out;
       };
@@ -2722,10 +2887,18 @@
       root0._galls = [...favs, ...visits].map((v) => ({ name: v.name, href: v.href }));
       const ql = railQ.trim().toLowerCase();
       let marked = false, n = 0;
-      const group = (title, list) => {
+      const group = (title, list, canDel) => {
         if (ql) list = list.filter((v) => v.name.toLowerCase().includes(ql));
         if (!list.length) return [];
-        const out = [el('h6', null, title)];
+        const head = el('h6', null, title), out = [head];
+        const dcAll = canDel && !ql && list.some((v) => v.del) ? document.querySelector('.visit_tablist .list_modi') : null; // 디시의 '최근 방문 전체 삭제' 단추
+        if (dcAll) {
+          const clr = el('button', null, '모두 지우기');
+          clr.type = 'button';
+          clr.title = '최근 방문 갤러리 목록을 모두 지우기 (디시가 한 번 더 물어봐요)';
+          clr.addEventListener('click', () => { dcAll.click(); fillRail(); });
+          head.append(clr);
+        }
         for (const v of list) {
           const g = el('a', 'g' + (v.cur && !marked ? ' on' : ''));
           if (v.cur) marked = true;
@@ -2734,11 +2907,26 @@
           const ic = el('i', null, [...v.name][0] || '갤');
           ic.style.background = RAIL_COLORS[n++ % RAIL_COLORS.length];
           g.append(ic, el('span', 'ell', v.name));
+          if (canDel && v.del) { // 최근 방문에서 지우기: 디시의 삭제 단추를 그대로 눌러 줌 (목록 · 저장해 둔 것은 디시가 고침)
+            const x = el('button', 'gdel');
+            x.type = 'button';
+            x.title = '최근 방문에서 지우기';
+            x.append(svgEl('x'));
+            x.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const li = v.del.closest('li');
+              v.del.click();
+              if (li && li.isConnected) say('디시 목록에서 지우지 못했어요');
+              fillRail();
+            });
+            g.append(x);
+          }
           out.push(g);
         }
         return out;
       };
-      const kids = [...group('즐겨찾기', favs), ...group('최근 방문', visits)];
+      const kids = [...group('즐겨찾기', favs), ...group('최근 방문', visits, true)];
       if (ql) {
         if (!kids.length) kids.push(el('h6', null, '내 목록에는 없어요'));
         const more = el('a', 'g gmore'), ic = el('i');
@@ -3116,6 +3304,7 @@
     applyLook();
     if (!key || key === 'preview' || key === 'lines' || key === 'body' || key === 'write') applyPreviewMode();
     if (!key || key === 'app' || key === 'appLight') { syncApp(); applyLook(); }
+    if (key === 'appLight' && appEl) for (const b of appEl.querySelectorAll('.read .body, .peek .pb')) paintPost(b, S.appLight ? 'light' : 'dark'); // 보고 있는 글의 색도 새 바탕에 맞춤
     if (key === 'liveOn' || key === 'liveSide' || key === 'liveUrl') syncLive(key === 'liveOn');
     if (key === 'peek' && !S.peek) { peekList = []; showPeek(); }
     if (key === 'peekSec') armPeek();
