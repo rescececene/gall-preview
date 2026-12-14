@@ -1349,7 +1349,10 @@
         const mark = () => {
           const ta = target.querySelector('textarea');
           const on = !!ta && (doc.activeElement === ta || !!ta.value);
-          target.classList.toggle('dcp-typing', on);
+          // 쓰기 칸 안의 단추를 누르는 중(커서가 그 단추에 가 있음)이거나 디시콘 · 글자콘 창이 열려 있으면 모양을 그대로 둠
+          // — 안 그러면 누르는 사이에 칸이 접히면서 단추 자리가 바뀌어 눌림이 빗나감 (답글 칸은 글 칸에 커서가 든 채로 열려서 늘 그랬음)
+          const ae = doc.activeElement, inside = !!ae && ae !== doc.body && ae !== target && target.contains(ae);
+          target.classList.toggle('dcp-typing', on || inside || popOpen());
           if (opt.onTyping) opt.onTyping(on || popOpen());
         };
         for (const ev of ['focusin', 'focusout', 'input', 'click']) doc.addEventListener(ev, () => win.setTimeout(mark, 0), true);
