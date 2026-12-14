@@ -36,7 +36,7 @@
   // ---------------------------------------------------------------- 설정
   const DEF = { preview: 'hover', lines: 3, auto: true, sec: 10, dark: false, size: 'm', accent: '#5b6cff', skin: 'soft', sync: false,
                 body: true, write: true, cmtColor: true, newMark: true, page: false, wide: false, heat: true, intro: false, noad: false, app: true, rail: true, peek: true,
-                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true, cmtSort: 'D', wrAuto: true };
+                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true, writeSkin: true, cmtSort: 'D', wrAuto: true };
   const SKIN_AC = { soft: '#5b6cff', dc: '#3b4890', talk: '#fee500', win: '#000080' }; // 모양을 바꾸면 그 모양의 기본 색으로
   const S = { ...DEF };
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
@@ -2151,6 +2151,108 @@
   const APP_WRITE_CSS_L = `
     :root { --w-bg: #ffffff; --w-box: #e8eaed; --w-in: #ffffff; --w-f: #111214; --w-s: #4e5058; --w-d: #6d717a; --w-hov: #d4d7dc; --w-ac: #5865f2; }` + APP_WRITE_BASE;
 
+  // ── 글쓰기 · 글 수정 화면: 디시의 진짜 화면(#write_wrap)을 그대로 두고 모양만 새 화면에 맞춤 — 말머리 · 제목 · 편집기(summernote) · 임시저장 · 등록은 전부 디시 것 그대로 움직임.
+  //    구조는 저장해 둔 디시 글쓰기 화면 기준 (.write_subject · #subject · .note-editor · #write_option_box · .btn_box.write). 이 화면이 아니면(#write_wrap 이 없으면) 입히지 않음.
+  const APP_COMPOSE_BASE = `
+    html, body { min-width: 0 !important; background: var(--c-bg) !important; color: var(--c-f) !important; scrollbar-color: var(--c-hov) transparent; }
+    /* 글쓰기와 상관없는 디시 머리 · 꼬리 · 광고 */
+    .skip, .dcheader, .gnb_bar, #visit_history, .visit_bookmark, .dcfoot, .login_box, .stickyunit_rail, .rightbanner1, ins.adsbygoogle, .kakao_ad_area,
+    main#container > section > header, main#container > section > article:not(#write_wrap), #write_wrap form > div[style*="height:90px"] { display: none !important; }
+    .dcwrap, #container, #container > section { width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
+    #write_wrap { max-width: 880px !important; margin: 0 auto !important; padding: 24px 22px 44px !important; border: 0 !important; background: transparent !important;
+                  font-family: "DCP Pretendard", "Malgun Gothic", sans-serif !important; letter-spacing: -.012em; }
+    #write_wrap fieldset, #write_wrap form > .clear { margin: 0 !important; padding: 0 !important; border: 0 !important; }
+    #write_wrap form > input[style*="width:0px"] { opacity: 0 !important; }   /* 디시가 자동 채움을 막으려고 둔 크기 0 짜리 칸 (자국만 안 보이게) */
+    /* 말머리: 동그란 단추 줄 */
+    #write_wrap .write_subject { display: flex !important; align-items: flex-start; gap: 10px; min-width: 0 !important; width: auto !important; margin: 0 0 14px !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
+    #write_wrap .write_subject::before, #write_wrap .write_subject .obstruct::after { display: none !important; }
+    #write_wrap .write_subject > .tit { float: none !important; flex: none; width: auto !important; height: 30px !important; background: transparent !important; color: var(--c-d) !important; font-size: 12.5px !important; font-weight: 700 !important; line-height: 30px !important; font-family: inherit !important; }
+    #write_wrap .subject_list { float: none !important; display: flex !important; flex-wrap: wrap; gap: 6px; max-width: none !important; margin: 0 !important; }
+    #write_wrap .subject_list li { float: none !important; max-width: none !important; height: 30px !important; margin: 0 !important; padding: 0 13px !important; border-radius: 15px !important; background: var(--c-in) !important;
+                                   color: var(--c-s) !important; font-size: 13px !important; font-weight: 700 !important; line-height: 30px !important; font-family: inherit !important; text-shadow: none !important; }
+    #write_wrap .subject_list li:not(.not):not(.sel):hover { background: var(--c-hov) !important; color: var(--c-f) !important; }
+    #write_wrap .subject_list li.sel { background: var(--c-ac) !important; color: #fff !important; }
+    #write_wrap .subject_list li.sel.red { background: #da373c !important; }
+    #write_wrap .subject_list li.not { opacity: .42; }
+    /* 제목 · (비로그인) 닉네임 · 비밀번호 칸 */
+    #write_wrap .input_box { border: 0 !important; background: transparent !important; }
+    #write_wrap .put_inquiry { border: 0 !important; border-radius: 9px !important; background: var(--c-box) !important; color: var(--c-f) !important; font-family: inherit !important; box-sizing: border-box !important; outline: 0 !important; }
+    #write_wrap .put_inquiry:focus { box-shadow: inset 0 0 0 2px var(--c-ac) !important; }
+    #write_wrap .input_write_tit { position: relative; float: none !important; clear: both; width: auto !important; margin: 0 !important; }
+    #write_wrap .input_write_tit .put_inquiry { width: 100% !important; height: 50px !important; padding: 0 16px !important; border-radius: 10px !important; font-size: 18px !important; font-weight: 700 !important; }
+    #write_wrap .input_write_tit .txt_placeholder { left: 16px !important; top: 0 !important; line-height: 50px !important; font-size: 18px !important; font-weight: 700 !important; color: var(--c-d) !important; }
+    #write_wrap .txt_placeholder { color: var(--c-d) !important; }
+    #write_wrap .write_infobox { margin: 10px 2px 4px !important; color: var(--c-d) !important; font-size: 12px !important; }
+    #write_wrap .write_infobox p::before { display: none !important; }
+    #write_wrap .write_infobox p > button { color: var(--c-s) !important; }
+    /* 임시저장 */
+    #write_wrap .temporary_save_box { height: 28px !important; margin: 8px 0 8px !important; }
+    #write_wrap .temporary_save_box .btn_whiteblack { height: 28px !important; padding: 0 11px !important; margin-left: 6px !important; border: 0 !important; border-radius: 8px !important; background: var(--c-in) !important; color: var(--c-s) !important;
+                                                      font-size: 12.5px !important; font-weight: 700 !important; line-height: 28px !important; font-family: inherit !important; }
+    #write_wrap .temporary_save_box .btn_whiteblack:hover { background: var(--c-hov) !important; color: var(--c-f) !important; }
+    #write_wrap .temporary_save_box .btn_temp_load .num { top: 0 !important; color: var(--c-acf) !important; }
+    #write_wrap .tmpsave_time { color: var(--c-d) !important; font-size: 12px !important; }
+    /* 편집기: 도구 줄 + 글 칸을 한 덩어리로 */
+    #write_wrap .note-editor.note-frame { margin-top: 0 !important; border: 0 !important; border-radius: 12px !important; background: var(--c-box) !important; color: var(--c-f) !important; box-shadow: none !important; }
+    #write_wrap .note-toolbar { padding: 8px 8px 5px !important; border: 0 !important; border-bottom: 1px solid var(--c-line) !important; border-radius: 12px 12px 0 0 !important; background: var(--c-box) !important; }
+    #write_wrap .note-toolbar .note-btn:not(.note-color-btn) { border: 0 !important; border-radius: 7px !important; background-color: transparent !important; color: var(--c-s) !important; box-shadow: none !important; font-family: inherit; }
+    #write_wrap .note-toolbar .note-btn:not(.note-color-btn):hover, #write_wrap .note-toolbar .note-btn:not(.note-color-btn).active, #write_wrap .note-toolbar .note-btn:not(.note-color-btn):focus-visible { background-color: var(--c-hov) !important; color: var(--c-f) !important; }
+    #write_wrap .note-toolbar .note-btn label { color: inherit !important; }
+    /* 'HTML' 칸: 디시는 폭 1020 에 맞춘 자리(left 940px)에 두므로, 도구 줄 오른쪽 끝에 붙게 고침 */
+    #write_wrap .note-toolbar > .note-btn-group:first-of-type { position: static !important; }
+    #write_wrap .note-toolbar > .note-btn-group:first-of-type > .note-btn { left: auto !important; right: 8px !important; top: 13px !important; }
+    #write_wrap .note-toolbar .note-btn-group { border-color: var(--c-line) !important; }
+    #write_wrap .note-toolbar .note-color-btn { border: 1px solid rgba(128, 128, 128, .35) !important; border-radius: 3px !important; }   /* 색 고르기 칸은 고른 색 그대로 */
+    #write_wrap .note-dropdown-menu { border: 0 !important; border-radius: 10px !important; background: var(--c-pop) !important; color: var(--c-f) !important; box-shadow: 0 12px 32px rgba(0, 0, 0, .4), 0 0 0 1px var(--c-line) !important; }
+    #write_wrap .note-dropdown-item { color: var(--c-f) !important; }
+    #write_wrap .note-dropdown-item:hover { background: var(--c-hov) !important; }
+    #write_wrap .note-palette-title { border-color: var(--c-line) !important; color: var(--c-s) !important; }
+    #write_wrap .note-color-reset, #write_wrap .note-color-select { border: 0 !important; border-radius: 6px !important; background: var(--c-in) !important; color: var(--c-s) !important; }
+    #write_wrap .note-editing-area, #write_wrap .note-editable { background: var(--c-box) !important; }
+    #write_wrap .note-editable { padding: 16px 18px !important; color: var(--c-f) !important; }
+    #write_wrap .note-codable { background: var(--c-pop) !important; color: var(--c-f) !important; }
+    #write_wrap .note-placeholder, #write_wrap .wrt_guide_preview_inn { color: var(--c-d) !important; }
+    #write_wrap .note-statusbar { border: 0 !important; border-radius: 0 0 12px 12px !important; background: var(--c-box) !important; }
+    #write_wrap .note-statusbar .note-resizebar .note-icon-bar { border-color: var(--c-hov) !important; }
+    #write_wrap .note-popover { border: 0 !important; border-radius: 10px !important; background: var(--c-pop) !important; box-shadow: 0 12px 32px rgba(0, 0, 0, .4), 0 0 0 1px var(--c-line) !important; }
+    #write_wrap .note-popover .note-popover-arrow { display: none !important; }
+    #write_wrap .note-popover .note-btn { border: 0 !important; border-radius: 7px !important; background-color: transparent !important; color: var(--c-s) !important; }
+    #write_wrap .note-popover .note-btn:hover { background-color: var(--c-hov) !important; color: var(--c-f) !important; }
+    #write_wrap .note-popover a { color: var(--c-acf) !important; }
+    /* 아래 설정 단추 · 취소 · 등록 */
+    #write_wrap .write_type_box { margin-top: 14px !important; }
+    #write_wrap .write_type_box .inner { margin-right: 8px !important; }
+    #write_wrap .btn_write_type { height: 30px !important; padding: 0 12px !important; border-radius: 8px !important; background: var(--c-in) !important; color: var(--c-s) !important; font-size: 12.5px !important; font-weight: 700 !important; line-height: 30px !important; font-family: inherit !important; }
+    #write_wrap .btn_write_type:hover { background: var(--c-hov) !important; color: var(--c-f) !important; }
+    #write_wrap .btn_write_type.on { background: var(--c-acb) !important; color: var(--c-acf) !important; text-decoration: none !important; }
+    #write_wrap .btn_write_type { display: inline-flex !important; align-items: center; gap: 5px; vertical-align: top; }   /* 아이콘과 글자가 겹치지 않게 한 줄로 */
+    #write_wrap .btn_write_type .dc-best-choice__icon { margin: 0 !important; fill: currentColor !important; }
+    #write_wrap .btn_write_type .dc-best-choice__ban { fill: #f23f43 !important; }
+    #write_wrap .btn_box.write { margin-top: 14px !important; }
+    #write_wrap .btn_box.write > .cancle, #write_wrap .btn_box.write > .write { width: auto !important; min-width: 86px; height: 40px !important; padding: 0 20px !important; margin-left: 8px !important; border: 0 !important; border-radius: 9px !important;
+                                                                             font-size: 14px !important; font-weight: 700 !important; line-height: 40px !important; text-shadow: none !important; box-shadow: none !important; font-family: inherit !important; }
+    #write_wrap .btn_box.write > .cancle { background: var(--c-in) !important; color: var(--c-s) !important; }
+    #write_wrap .btn_box.write > .cancle:hover { background: var(--c-hov) !important; color: var(--c-f) !important; }
+    #write_wrap .btn_box.write > .write { background: var(--c-ac) !important; color: #fff !important; }
+    /* 디시가 화면 한가운데 기준으로 띄우던 창: 폭이 달라졌으니 창 가운데에 */
+    #leave_confirm_box, #write_wrap .layer_guide { position: fixed !important; left: 50% !important; top: 50% !important; right: auto !important; bottom: auto !important; margin: 0 !important; transform: translate(-50%, -50%); z-index: 1000 !important; }
+  `;
+  let COMPOSE_FONT = ''; // 새 화면과 같은 글꼴을 글쓰기 틀 안에서도 쓰게 (확장 안의 글꼴 파일 주소)
+  try { COMPOSE_FONT = '@font-face { font-family: "DCP Pretendard"; src: url("' + chrome.runtime.getURL('fonts/PretendardVariable.woff2') + '") format("woff2"); font-weight: 100 900; font-display: swap; }'; } catch (e) { COMPOSE_FONT = ''; }
+  const APP_COMPOSE_DARK = `
+    :root { --c-bg: #313338; --c-box: #2b2d31; --c-in: #383a40; --c-hov: #404249; --c-line: #3a3c43; --c-pop: #1e1f22; --c-f: #f2f3f5; --c-s: #b5bac1; --c-d: #949ba4; --c-ac: #5865f2; --c-acb: #3c4270; --c-acf: #c9cdfb; color-scheme: dark; }
+    /* 디시 그림 단추(짙은 색 그림)는 밝게 뒤집고, 디시가 띄우는 창(.pop_wrap · 편집기 창)은 통째로 어둡게 — 사진 · 디시콘은 되돌림 */
+    #write_wrap .note-toolbar .note-btn.note-current-color-button { background-color: #d9dbe0 !important; }   /* 고른 글자색을 보여 주는 단추: 검은색을 골라도 보이게 밝은 칸 위에 */
+    #write_wrap .note-mybutton .note-btn i, #write_wrap .btn_write_type .sp_img, #write_wrap .btn_slowrite_info .sp_img { filter: invert(.86) hue-rotate(180deg) !important; }
+    .pop_wrap:not(.pop_wrap .pop_wrap), .note-modal-content { filter: invert(.9) hue-rotate(180deg) !important; }
+    .pop_wrap img, .pop_wrap video, .pop_wrap canvas, .note-modal-content img { filter: invert(1) contrast(1.25) hue-rotate(180deg) !important; }
+    /* 편집 칸 안의 검은 글씨는 어두운 바탕에서 안 보이니 밝게 (올라가는 글의 색은 그대로) */
+    #write_wrap .note-editable [style*="color: rgb(0, 0, 0)"], #write_wrap .note-editable [style*="color: rgb(51, 51, 51)"], #write_wrap .note-editable font[color="#000000"], #write_wrap .note-editable font[color="#333333"] { color: var(--c-f) !important; }
+  `;
+  const APP_COMPOSE_LIGHT = `
+    :root { --c-bg: #ffffff; --c-box: #f2f3f5; --c-in: #e3e5e8; --c-hov: #d4d7dc; --c-line: #dcdfe3; --c-pop: #ffffff; --c-f: #111214; --c-s: #4e5058; --c-d: #5f636b; --c-ac: #5865f2; --c-acb: #e0e3ff; --c-acf: #3a45c9; color-scheme: light; }
+  `;
+
   // 디시 추천 칸을 새 화면 색에 맞춤 (아래 줄의 실베추 · 펌 · 공유 · 스크랩 · 신고는 원래 화면에서)
   const APP_VOTE_CSS = `
     html, body { background: #313338 !important; }
@@ -2894,27 +2996,32 @@
     fr.title = K.title;
     const out = el('a', null, K.out); out.href = href; out.target = '_blank'; out.rel = 'noopener';
     const shut = el('button', 'shut', '닫기'); shut.type = 'button';
-    const canTheme = K !== FRAME_KIND.view && !S.appLight; // [디시 화면]과 밝은 테마에서는 원래 색 그대로
-    const themed = () => canTheme && S.writeDark;
-    const thm = el('button', 'thm'); thm.type = 'button'; thm.hidden = !canTheme;
-    const paint = () => { // 디시 화면(과 그 안쪽 틀)에 어두운 색 규칙을 넣거나 뺌
-      thm.textContent = themed() ? '밝게 보기' : '어둡게 보기';
-      fr.style.background = themed() ? '#333' : '#fff';
+    const canTheme = K !== FRAME_KIND.view && !S.appLight; // (옛 방식) 색 뒤집기는 어두운 바탕에서만 · [디시 화면]은 원래 색 그대로
+    const thm = el('button', 'thm'); thm.type = 'button'; thm.hidden = true;
+    const paint = () => { // 디시 글쓰기 · 수정 화면이면 새 화면 모양을 입히고, 그 밖의 화면(삭제 화면 등)은 전처럼 색만 뒤집음
       let doc = null;
       try { doc = fr.contentDocument; } catch (e) { doc = null; }
+      const hasForm = K !== FRAME_KIND.view && !!(doc && doc.querySelector('#write_wrap')); // 디시 글쓰기 칸이 있는 화면
+      const skin = hasForm && S.writeSkin !== false;   // 새 모양 (어둡게 · 밝게는 새 화면 바탕을 따름)
+      const flip = !hasForm && canTheme && S.writeDark;
+      thm.hidden = !hasForm;
+      thm.textContent = skin ? '디시 모양으로 보기' : '새 모양으로 보기';
+      thm.title = skin ? '디시 원래 글쓰기 모양으로 보기 (기능은 똑같아요)' : '새 화면에 맞춘 모양으로 보기';
+      fr.style.background = skin ? (S.appLight ? '#fff' : '#313338') : flip ? '#333' : '#fff';
       if (!doc || !doc.head) return;
-      const put = (d, id, css) => {
+      const put = (d, id, css, on) => {
         let st = d.getElementById(id);
-        if (themed()) { if (!st) { st = d.createElement('style'); st.id = id; st.textContent = css; d.head.append(st); } } else if (st) st.remove();
+        if (on) { if (!st) { st = d.createElement('style'); st.id = id; d.head.append(st); } if (st.textContent !== css) st.textContent = css; } else if (st) st.remove();
       };
-      put(doc, 'dcp-dark', COMPOSE_DARK_CSS);
-      for (const inner of doc.querySelectorAll('iframe')) { // 편집기처럼 안쪽에 또 있는 틀: 사진만 원래 색으로
+      put(doc, 'dcp-compose', COMPOSE_FONT + (S.appLight ? APP_COMPOSE_LIGHT : APP_COMPOSE_DARK) + APP_COMPOSE_BASE, skin);
+      put(doc, 'dcp-dark', COMPOSE_DARK_CSS, flip);
+      for (const inner of doc.querySelectorAll('iframe')) { // 안쪽에 또 있는 틀: 사진만 원래 색으로
         let d2 = null;
         try { d2 = inner.contentDocument; } catch (e) { d2 = null; }
-        if (d2 && d2.head) put(d2, 'dcp-dark-pic', PIC_BACK);
+        if (d2 && d2.head) put(d2, 'dcp-dark-pic', PIC_BACK, flip);
       }
     };
-    thm.addEventListener('click', () => { S.writeDark = !S.writeDark; save(); paint(); });
+    thm.addEventListener('click', () => { S.writeSkin = S.writeSkin === false; save(); paint(); });
     const tick2 = setInterval(() => { if (!box.isConnected) clearInterval(tick2); else paint(); }, 1000); // 나중에 생기는 안쪽 틀(편집기)까지
     const close = (done, path) => {
       box.remove();
