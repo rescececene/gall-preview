@@ -1585,6 +1585,7 @@
   const hueOf = (t) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
   let appEl = null, appSel = null, appNoticeOpen = false, railWatch = false, meNow = '';
   const knownNos = new Set(); // 목록에 한 번이라도 그린 글 번호
+  const rowKeep = new Map();  // 그려 둔 글 줄 (글 번호 → { sig: 그릴 때 쓴 값, cls: 그릴 때의 이름표, node }) — 안 바뀐 줄은 다시 만들지 않음
   // 걸러 보기: 고른 말머리(탭)의 글만 · 짤 있는 글만. 갤러리마다 이 브라우저에 기억해 둠.
   const FLT_KEY = 'dcp-flt-' + GALL;
   let flt = { heads: [], pic: false }, fltOpen = false;
@@ -1876,7 +1877,8 @@
     .app .sbar .sp { flex: 1 1 0; }
     .app .sbar .fol.on, .app .sbar .fol.on:hover { color: #23a55a; background: rgba(35, 165, 90, .14); }
     .app.live .stage { container-type: inline-size; container-name: dcpstage; }
-    @container dcpstage (max-width: 900px) { .app .sbar button:not(.go) > span:not(.ic) { display: none; } .app .sbar button:not(.go) { padding: 0 10px; } }
+    @container dcpstage (max-width: 900px) { .app .sbar button:not(.go, .chg) > span:not(.ic) { display: none; } .app .sbar button:not(.go, .chg) { padding: 0 10px; } }
+    @container dcpstage (max-width: 520px) { .app .sbar button.chg > span:not(.ic) { display: none; } .app .sbar button.chg { padding: 0 10px; } } /* [주소 바꾸기]는 연필 그림만으로는 뜻을 알기 어려워 자리가 있는 한 글자를 둠 */
     .app .rh .top .fw { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--p1b); color: var(--p1f); font-size: 12px; font-weight: 700; }
     .app .rh .top .fw[hidden] { display: none; }
     .app .rh .top .fw.off { background: var(--b3); color: var(--s); }
@@ -2400,6 +2402,8 @@
     if (d.ip) into.append(' (' + d.ip + ')');
   };
 
+  // 글 줄 하나를 그릴 때 쓰는 값 전부 — 이것이 같으면 그려 둔 줄을 그대로 씀
+  const rowSig = (d) => [d.no === appSel ? 1 : 0, d.isNew ? 1 : 0, readMap[d.no] ?? '', d.type, d.title, d.head, d.uid && d.uid === meNow ? 1 : 0, d.nick, d.icon, d.ip, d.date, d.views, d.rec, d.cmt].join('\u0001');
   function appRow(d) {
     const seenCnt = readMap[d.no];
     const r = el('div', 'r' + (d.no === appSel ? ' on' : '') + (d.isNew ? ' fresh' : '') + (seenCnt != null ? ' seen' : ''));
@@ -2441,7 +2445,7 @@
       const u = new URL(location.href), n = +(u.searchParams.get('page') || 1) + moreAt + 1;
       u.searchParams.set('page', String(n));
       const doc = await new Promise((ok, fail) => {
-        queue.push({ no: 'l' + n, ok, fail, run: async () => {
+        queue.unshift({ no: 'l' + n, ok, fail, run: async () => { // 직접 누른(내린) 것이라 기다리는 줄 맨 앞에 — 뒤에 서면 글을 여러 개 연 직후에는 한참 기다림
           const r = await fetch(u.href, { credentials: 'same-origin', cache: 'no-store' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return new DOMParser().parseFromString(await r.text(), 'text/html');
@@ -2490,7 +2494,19 @@
         kids.push(r);
       }
     }
-    for (const d of posts) kids.push(appRow(d));
+    const used = new Set();
+    for (const d of posts) {
+      const sig = rowSig(d), k = used.has(d.no) ? null : rowKeep.get(d.no);
+      used.add(d.no);
+      if (k) {
+        k.node.classList.remove('in'); // 들어오는 움직임은 처음 한 번만
+        if (k.sig === sig && k.node.className === k.cls) { kids.push(k.node); continue; } // 값도 그대로, 다른 데서 손댄 것(연 글 표시 등)도 없음 → 그대로 씀
+      }
+      const node = appRow(d);
+      rowKeep.set(d.no, { sig, cls: node.className, node });
+      kids.push(node);
+    }
+    for (const no of [...rowKeep.keys()]) if (!used.has(no)) rowKeep.delete(no);
     if (!posts.length) kids.push(el('div', 'msg', fltOn() && every.length ? '탭 필터에 맞는 글이 아직 없어요' : '글이 없어요'));
     // 쪽 넘기기 (지금 주소의 page 값을 바꿔서 이동)
     const page = +(new URL(location.href).searchParams.get('page') || 1);
@@ -2530,7 +2546,15 @@
     lm.type = 'button';
     lm.addEventListener('click', loadMore);
     kids.push(lm);
-    box.replaceChildren(...kids);
+    // 그대로인 줄은 건드리지 않고 달라진 자리만 바꿈 — 글이 많이 쌓여도(영상중계에서 이전 글을 이어 받았을 때) 새로고침 값이 늘지 않게
+    const keep = new Set(kids);
+    let at = box.firstChild;
+    for (const k of kids) {
+      while (at && !keep.has(at)) { const nx = at.nextSibling; at.remove(); at = nx; }
+      if (at === k) { at = at.nextSibling; continue; }
+      box.insertBefore(k, at);
+    }
+    while (at) { const nx = at.nextSibling; at.remove(); at = nx; }
     drawMore();
     const drawn = [...box.querySelectorAll('.r[data-no]')];
     if (knownNos.size) for (const n of drawn) if (!knownNos.has(n.dataset.no)) n.classList.add('in');
@@ -4045,7 +4069,8 @@
 
   function dropApp() {
     peekList = [];
-    if (appEl) { if (appEl._style) appEl._style.remove(); appEl.remove(); }
+    if (appEl) { removeEventListener('resize', appEl._edge); if (appEl._style) appEl._style.remove(); appEl.remove(); }
+    rowKeep.clear();
     appEl = null;
     appSel = null;
     if (alarmObs) { alarmObs.disconnect(); alarmObs = null; }
