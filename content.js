@@ -1629,7 +1629,7 @@
     clearTimeout(readTimer);
     readTimer = setTimeout(() => {
       if (!store || !GALL) return;
-      try { store.get('dcpRead', (got) => { const all = (got && got.dcpRead) || {}; all[GALL] = readMap; store.set({ dcpRead: all }); }); } catch (e) { /* 저장 못 해도 화면은 그대로 */ }
+      try { store.get('dcpRead', (got) => { const all = (got && got.dcpRead) || {}; delete all[GALL]; all[GALL] = readMap; const gs = Object.keys(all); for (const g of gs.slice(0, Math.max(0, gs.length - 60))) delete all[g]; store.set({ dcpRead: all }); }); /* 읽은 글 기록은 갤러리 60곳까지만 (오래 안 간 곳부터 지움) */ } catch (e) { /* 저장 못 해도 화면은 그대로 */ }
     }, 800);
   };
 
@@ -1679,7 +1679,7 @@
     .w.slim .app .me .auto i { margin: 0; }
     .app .gfind { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 2px 8px; padding: 0 10px; border-radius: 8px; background: var(--b1); color: var(--d); cursor: text; }
     .app .gfind .ic { width: 15px; height: 15px; }
-    .app .gfind input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--f1); font: inherit; font-size: 13px; }
+    .app .gfind input { flex: 1; min-width: 0; align-self: stretch; border: 0; outline: 0; background: none; color: var(--f1); font: inherit; font-size: 13px; }
     .app .gfind input::placeholder { color: var(--d); }
     .app .gfind:focus-within { box-shadow: 0 0 0 2px var(--a); }
     .app .g.gmore i { background: var(--b3) !important; color: var(--s); }
@@ -1708,7 +1708,8 @@
     .app .lh h1 a .ic { width: 15px; height: 15px; }
     .app .srch { display: flex; align-items: center; gap: 8px; height: 34px; margin-top: 12px; padding: 0 11px; border-radius: 8px; background: var(--b0); color: var(--d); }
     .app .srch .ic { width: 15px; height: 15px; }
-    .app .srch input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--f1); font: inherit; font-size: 13px; }
+    .app .srch input { flex: 1; min-width: 0; align-self: stretch; border: 0; outline: 0; background: none; color: var(--f1); font: inherit; font-size: 13px; }
+    .app .srch:focus-within { box-shadow: 0 0 0 2px var(--a); }
     .app .srch input::placeholder { color: var(--d); }
     .app .tabs { display: flex; gap: 18px; margin-top: 14px; font-weight: 700; color: var(--d); border-bottom: 1px solid var(--ln); }
     .app .tabs a { padding-bottom: 9px; }
@@ -1890,6 +1891,10 @@
     .app .sbar button:hover { background: var(--b3); color: var(--f0); }
     /* 영상을 틀어 둔 동안(.play)에는 긴 주소 칸을 접고 [주소 바꾸기]만 — 누르면(.edit) 주소 칸이 다시 나옴 */
     .app .sbar button.chg { display: none; }
+    @container dcpstage (max-width: 640px) { /* 영상 칸이 좁으면 주소 칸은 제 줄로 내려감 (찌그러지지 않게) */
+      .app .stage:is(:not(.play), .edit) .sbar { flex-wrap: wrap; height: auto; min-height: 62px; row-gap: 8px; padding-top: 14px; padding-bottom: 10px; }
+      .app .stage:is(:not(.play), .edit) .sbar form { order: 9; flex: 1 0 100%; max-width: none; }
+    }
     .app .stage.play:not(.edit) .sbar form { display: none; }
     .app .stage.play:not(.edit) .sbar button.chg { display: flex; }
     .app .sbar button .ic { width: 16px; height: 16px; }
@@ -1931,7 +1936,7 @@
     .app .peek .pb .dcp-more { color: var(--d); font-size: 13px; }
     .app .none { margin: auto; color: var(--d); font-size: 15px; text-align: center; line-height: 1.7; }
     .app .rh { padding: 18px 28px 14px; border-bottom: 1px solid var(--ln2); }
-    .app .rh .top { display: flex; align-items: center; gap: 8px; color: var(--d); font-size: 12.5px; font-weight: 600; }
+    .app .rh .top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--d); font-size: 12.5px; font-weight: 600; } /* 좁으면 단추 줄(.x)이 아래로 내려감 — 넘쳐서 닫기 단추가 잘리지 않게 */
     .app .rh .top em { flex: none; white-space: nowrap; font-style: normal; padding: 2px 8px; border-radius: 6px; background: var(--b4); color: var(--s); }
     .app .rh .top .x { margin-left: auto; display: flex; gap: 6px; }
     .app .rh .top .x :is(a, button) { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--s); }
@@ -3514,13 +3519,13 @@
     if (u.protocol !== 'https:' || u.origin === location.origin || /(^|\.)dcinside\.(com|co\.kr)$/i.test(u.hostname)) return null;
     const h = u.hostname.replace(/^(www|m)\./, '');
     let m;
-    if (h === 'youtu.be' && (m = /^\/([\w-]{6,})/.exec(u.pathname))) return { kind: 'iframe', src: 'https://www.youtube.com/embed/' + m[1] + '?autoplay=1' };
+    if (h === 'youtu.be' && (m = /^\/([\w-]{6,})/.exec(u.pathname))) return { kind: 'iframe', known: true, src: 'https://www.youtube.com/embed/' + m[1] + '?autoplay=1' };
     if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
       const v = u.searchParams.get('v') || '';
       const id = /^[\w-]{6,}$/.test(v) ? v : ((m = /^\/(?:live|shorts|embed)\/([\w-]{6,})/.exec(u.pathname)) ? m[1] : '');
-      return id ? { kind: 'iframe', src: 'https://www.youtube.com/embed/' + id + '?autoplay=1' } : null; // 채널 주소(@이름/live)는 영상 번호를 알 수 없어서 못 틂
+      return id ? { kind: 'iframe', known: true, src: 'https://www.youtube.com/embed/' + id + '?autoplay=1' } : null; // 채널 주소(@이름/live)는 영상 번호를 알 수 없어서 못 틂
     }
-    if (h === 'twitch.tv' && (m = /^\/(\w{2,})\/?$/.exec(u.pathname))) return { kind: 'iframe', src: 'https://player.twitch.tv/?channel=' + m[1] + '&parent=' + location.hostname };
+    if (h === 'twitch.tv' && (m = /^\/(\w{2,})\/?$/.exec(u.pathname))) return { kind: 'iframe', known: true, src: 'https://player.twitch.tv/?channel=' + m[1] + '&parent=' + location.hostname };
     if (/\.(mp4|webm)$/i.test(u.pathname)) return { kind: 'video', src: u.href };
     return { kind: 'iframe', src: u.href }; // 그 밖의 주소는 그대로 끼워 넣어 봄 (끼워 넣기를 막아 둔 사이트는 빈 화면이 됨)
   }
@@ -3562,10 +3567,11 @@
     else {
       media = el('iframe');
       media.title = '중계 영상';
-      media.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-forms'); // 끼워 넣은 화면이 이 탭을 다른 곳으로 보내지 못하게
+      // 끼워 넣은 화면이 이 탭을 다른 곳으로 보내지 못하게 막아 둔 칸. 유튜브 · 트위치가 아닌 사이트는 새 창 띄우기 · 양식 보내기도 막고, 어디서 왔는지도 알려 주지 않음
+      media.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation' + (it.known ? ' allow-popups allow-forms' : ''));
       media.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       media.allowFullscreen = true;
-      media.referrerPolicy = 'strict-origin-when-cross-origin';
+      media.referrerPolicy = it.known ? 'strict-origin-when-cross-origin' : 'no-referrer';
       media.src = it.src;
     }
     const vid = el('div', 'vid');
