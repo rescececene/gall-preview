@@ -210,6 +210,7 @@
   }
   function picError(e) { // 못 불러온 짤 · 움짤 처리 (복사해 쓴 것에도 통하게 한곳에서 받음)
     const t = e.target;
+    if (t instanceof Element && t.matches('img.dcp-ogpic')) { t.remove(); return; } // 링크 카드의 작은 그림은 못 불러오면 그냥 뺌 (빈 칸 표시가 대신 보임)
     if (!(t instanceof Element) || !t.matches('img.dcp-pic, video.dcp-pic, img.dcp-con')) return;
     if (t.classList.contains('dcp-con')) { t.replaceWith('[디시콘]'); return; }
     let all = [];
@@ -331,6 +332,18 @@
     for (const e of box.querySelectorAll('[data-i]')) e.style.fontStyle = 'italic';
     for (const e of box.querySelectorAll('[data-u]')) e.style.textDecoration = ((e.dataset.u.includes('u') ? 'underline ' : '') + (e.dataset.u.includes('s') ? 'line-through' : '')).trim();
     for (const e of box.querySelectorAll('[data-al]')) if (/^(center|right|left|justify)$/.test(e.dataset.al)) e.style.textAlign = e.dataset.al;
+    for (const e of box.querySelectorAll('div.dcp-og[data-href]')) { // 링크 카드: 카드 전체가 새 탭으로 여는 링크
+      let ok = false;
+      try { ok = /^https?:$/.test(new URL(e.dataset.href).protocol); } catch (err) { ok = false; }
+      if (!ok) continue;
+      const a = el('a', 'dcp-og');
+      a.href = e.dataset.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.title = e.dataset.href;
+      a.append(...e.childNodes);
+      e.replaceWith(a);
+    }
     for (const e of box.querySelectorAll('span[data-href]')) { // 링크는 새 탭으로
       let ok = false;
       try { ok = /^https?:$/.test(new URL(e.dataset.href).protocol); } catch (err) { ok = false; }
@@ -360,6 +373,23 @@
       into.append(img);
       return true;
     };
+    const ogCard = (n, into) => { // 디시의 링크 카드(a.og-wrap: 그림 · 제목 · 설명 · 주소) → 같은 짜임으로 옮김 (카드 모양은 새 화면에서 입힘)
+      const txt = (q) => (n.querySelector(q)?.textContent || '').replace(/\s+/g, ' ').trim();
+      const title = [txt('.og-tit'), txt('.og-gallname')].filter(Boolean).join(' '), desc = txt('.og-txt'), link = txt('.og-lnk');
+      if (!title && !desc && !link) return false;
+      const card = el('div', 'dcp-og'), thumb = el('div', 'dcp-ogi'), info = el('div', 'dcp-ogt');
+      try { const h = new URL(n.getAttribute('href') || '', location.href); if (/^https?:$/.test(h.protocol)) card.dataset.href = h.href; } catch (e) { /* 주소가 아니면 카드만 보임 */ }
+      const im = n.querySelector('img');
+      const url = im ? [im.getAttribute('data-original'), im.getAttribute('data-src'), im.getAttribute('src')].find((u) => DC_HOST.test(u || '')) : '';
+      if (url) { const g = el('img', 'dcp-pic dcp-ogpic'); g.src = httpsOf(url); g.alt = ''; g.loading = 'lazy'; g.referrerPolicy = 'no-referrer-when-downgrade'; thumb.append(g); }
+      if (title) info.append(el('div', 'dcp-ogh', title));
+      if (desc) info.append(el('div', 'dcp-ogd', desc));
+      if (link) info.append(el('div', 'dcp-ogl', link));
+      chars += (title + desc + link).length;
+      card.append(thumb, info);
+      into.append(card);
+      return true;
+    };
     const walk = (node, into) => {
       for (const n of node.childNodes) {
         if (cut) return;
@@ -379,6 +409,7 @@
         const tag = n.tagName;
         if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') continue;
         if (tag === 'BR') { into.append(document.createElement('br')); continue; }
+        if (tag === 'A' && n.classList.contains('og-wrap') && ogCard(n, into)) continue;
         if (tag === 'IMG') {
           const url = [n.getAttribute('data-original'), n.getAttribute('data-src'), n.getAttribute('src')].find((u) => DC_HOST.test(u || ''));
           if (url) pic(url, into);
@@ -1742,6 +1773,17 @@
     .app :is(.body, .pb) [data-al="center"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: auto; }
     .app :is(.body, .pb) [data-al="right"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: 0; }
     .app :is(.body, .pb) [data-bg-on] { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    /* 링크 카드 (디시의 og 카드와 같은 짜임: 왼쪽 그림 104px + 제목 · 설명 · 주소) */
+    .app :is(.body, .pb) .dcp-og { display: flex; width: min(100%, 640px); height: 105px; margin: 8px 0; border: 1px solid var(--ln); border-radius: 10px; overflow: hidden; background: var(--b1); color: inherit; text-decoration: none; line-height: 1.5; text-align: left; }
+    .app :is(.body, .pb) a.dcp-og:hover { border-color: var(--a); }
+    .app .dcp-og .dcp-ogi { flex: none; width: 104px; min-height: 0; display: grid; place-items: center; border-right: 1px solid var(--ln); background: var(--b3); }
+    .app .dcp-og .dcp-ogi:empty::before { content: "\\2197"; font-size: 28px; line-height: 1; color: var(--d); }
+    .app .dcp-og .dcp-ogi img { display: block; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; border-radius: 0 !important; object-fit: cover; }
+    .app .dcp-og .dcp-ogt { flex: 1; min-width: 0; min-height: 0; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; }
+    .app .dcp-og .dcp-ogt > div { min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app .dcp-og .dcp-ogh { font-size: 14.5px; font-weight: 700; color: var(--f0); }
+    .app .dcp-og .dcp-ogd { margin-top: 2px; font-size: 13px; color: var(--f3); }
+    .app .dcp-og .dcp-ogl { margin-top: 9px; font-size: 12.5px; color: var(--p1f); }
     /* 추천 · 비추천 단추의 숫자 */
     .app .vote button b { margin-left: 6px; font-size: 14.5px; font-weight: 800; color: var(--f0); }
     .app .vote button.vup b { color: inherit; }
