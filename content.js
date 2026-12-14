@@ -1065,7 +1065,7 @@
     .dcp-keep > .fl * { max-width: 132px !important; box-sizing: border-box !important; }
     .dcp-keep .cmt_txt_cont { float: none !important; width: auto !important; margin: 0 0 0 144px !important; }
     .dcp-keep .cmt_write, .dcp-keep .cmt_cont_bottm { width: auto !important; }
-    .dcp-keep textarea { width: 100% !important; box-sizing: border-box !important; }
+    .dcp-keep .cmt_write > textarea { width: 100% !important; box-sizing: border-box !important; } /* 쓰기 칸의 글 칸만 — 디시는 디시콘 · 글자콘 창을 누른 단추 바로 뒤(쓰기 칸 안)에 붙여 띄우므로, 아래로 번지는 규칙을 쓰면 그 창 안이 깨짐 */
     .dcp-keep.cmt_edit .cmt_txt_cont { margin-left: 0 !important; } /* 댓글 수정 칸: 디시가 닉네임 칸 · 글 칸을 나란히(flex) 놓음 → 왼쪽 여백을 또 주면 사이가 벌어짐 */
     /* 디시콘 · 글자콘 창: 디시는 누른 단추 바로 뒤에 붙여 그 줄 기준으로 띄움(폭 640px) → 좁은 칸에서는 오른쪽이 잘림. 쓰기 칸 바로 아래 왼쪽 끝에 놓고, 칸이 더 좁으면 줄여서 다 보이게 함 (자리 · 배율은 writeFrame 이 잼) */
     html.dcp-popfix #div_con, html.dcp-popfix #div_txtcon { position: fixed !important; left: 0 !important; right: auto !important; bottom: auto !important; margin: 0 !important;
@@ -1892,23 +1892,24 @@
     .dcp-keep:has(> .fl .user_info_input:not(.id):not(.dis)) .cmt_txt_cont { margin-left: 128px !important; }
     .dcp-keep .cmt_txt_cont:focus-within { box-shadow: inset 0 0 0 2px var(--w-ac); }
     .dcp-keep .cmt_write { position: relative !important; flex: 1 1 220px; min-width: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; float: none !important; }
-    .dcp-keep textarea { display: block !important; width: 100% !important; height: 34px !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 7px 0 !important; border: 0 !important; outline: 0 !important;
+    .dcp-keep .cmt_write > textarea { display: block !important; width: 100% !important; height: 34px !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 7px 0 !important; border: 0 !important; outline: 0 !important;
       background: transparent !important; color: var(--w-f) !important; font-size: 14.5px !important; line-height: 20px !important; resize: none !important; box-sizing: border-box !important; overflow-y: auto !important; }
-    .dcp-keep.dcp-typing textarea { height: 74px !important; }
+    .dcp-keep.dcp-typing .cmt_write > textarea { height: 74px !important; }
     .dcp-keep .cmt_textarea_label { display: block !important; position: absolute !important; left: 0 !important; right: 0 !important; top: 7px !important; height: 20px !important; margin: 0 !important; padding: 0 !important; background: transparent !important;
       color: var(--w-d) !important; font-size: 13.5px !important; line-height: 20px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; pointer-events: none !important; }
     .dcp-keep.dcp-typing .cmt_textarea_label { display: none !important; }
     .dcp-keep .cmt_textarea_label br { display: none !important; }
     .dcp-keep .cmt_cont_bottm { flex: 0 0 auto; display: flex !important; align-items: center; gap: 6px; width: auto !important; height: auto !important; margin: 0 0 0 auto !important; padding: 0 !important; float: none !important; }
     .dcp-keep .dccon_guidebox { position: static !important; display: flex !important; align-items: center; gap: 2px; float: none !important; margin: 0 !important; }
-    .dcp-keep .cmt_cont_bottm .fr { float: none !important; display: flex !important; align-items: center; gap: 6px; margin: 0 !important; }
-    .dcp-keep .cmt_cont_bottm button { height: 32px !important; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important;
+    .dcp-keep .cmt_cont_bottm > .fr { float: none !important; display: flex !important; align-items: center; gap: 6px; margin: 0 !important; }
+    /* 아래 단추 규칙은 쓰기 칸 자기 단추(디시콘 · 글자콘 · 등록 · 취소 · 저장)에만 — 창 안의 단추로 번지지 않게 바로 아래 자식만 고름 */
+    .dcp-keep .cmt_cont_bottm > :is(.dccon_guidebox, .fr) > button, .dcp-keep .cmt_cont_bottm > button { height: 32px !important; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important;
       color: var(--w-s) !important; font-size: 13px !important; font-weight: 600 !important; line-height: 32px !important; letter-spacing: 0 !important; box-sizing: border-box !important; cursor: pointer; }
-    .dcp-keep .cmt_cont_bottm button:hover { background: var(--w-hov) !important; color: var(--w-f) !important; }
-    .dcp-keep .cmt_cont_bottm button .sp_img { display: none !important; }
-    .dcp-keep .cmt_cont_bottm :is(.repley_add, .btn_cmt_edit_save), .dcp-keep .cmt_cont_bottm :is(.repley_add, .btn_cmt_edit_save):hover { padding: 0 15px !important; background: var(--w-ac) !important; color: #fff !important; font-weight: 700 !important; }
-    .dcp-keep .cmt_cont_bottm .btn_cmt_edit_cancel { background: var(--w-hov) !important; }
-    .dcp-keep .cmt_timer { color: var(--w-s) !important; font-size: 12.5px !important; }
+    .dcp-keep .cmt_cont_bottm > :is(.dccon_guidebox, .fr) > button:hover, .dcp-keep .cmt_cont_bottm > button:hover { background: var(--w-hov) !important; color: var(--w-f) !important; }
+    .dcp-keep .cmt_cont_bottm > :is(.dccon_guidebox, .fr) > button > .sp_img { display: none !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > :is(.repley_add, .btn_cmt_edit_save), .dcp-keep .cmt_cont_bottm > .fr > :is(.repley_add, .btn_cmt_edit_save):hover { padding: 0 15px !important; background: var(--w-ac) !important; color: #fff !important; font-weight: 700 !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > .btn_cmt_edit_cancel { background: var(--w-hov) !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > .cmt_timer { color: var(--w-s) !important; font-size: 12.5px !important; }
   `;
   const APP_WRITE_CSS = `
     :root { --w-bg: #313338; --w-box: #383a40; --w-in: #1e1f22; --w-f: #f2f3f5; --w-s: #b5bac1; --w-d: #80848e; --w-hov: #404249; --w-ac: #5865f2; }` + APP_WRITE_BASE + `
