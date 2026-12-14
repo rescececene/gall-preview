@@ -473,10 +473,14 @@
         if (tag === 'IFRAME' || tag === 'EMBED' || tag === 'OBJECT') {
           // 영상은 바로 틀지 않고 '영상 보기' 버튼으로 둠 → 누를 때에만 그 자리에 불러옴 (유튜브 · 디시 영상 주소만)
           const u = n.getAttribute('src') || n.getAttribute('data-src') || n.getAttribute('data') || '';
-          if (tag === 'IFRAME' && (/(^|\s)dc-ai-poll(\s|$)/.test(n.getAttribute('class') || '') || n.getAttribute('name') === 'pollIcon')) {
-            // 글 속 투표(디시 ai_poll.js 의 틀): 자리만 표시해 두고, 읽기 창에서 열 때 그 자리에 디시 투표 틀을 불러옴 (미리보기 · 새 글 칸에서는 글자만)
+          const pollFr = tag === 'IFRAME' && (n.getAttribute('name') === 'pollFrame' || n.getAttribute('id') === 'pollFrame'); // 글 속 투표 (저장본으로 확인한 진짜 모양: iframe#pollFrame · 주소 /board/poll/vote?no=N)
+          if (tag === 'IFRAME' && (pollFr || /(^|\s)dc-ai-poll(\s|$)/.test(n.getAttribute('class') || '') || n.getAttribute('name') === 'pollIcon')) {
+            // 글 속 투표: 자리만 표시해 두고, 읽기 창에서 열 때 그 자리에 디시 투표 틀을 불러옴 (미리보기 · 새 글 칸에서는 글자만)
             const ph = el('div', 'dcp-poll', '[투표]');
-            if (POLL_OK(u) && !target.querySelector('.dcp-poll[data-src]')) {
+            let pu = '';
+            try { pu = u ? new URL(u, location.href).href : ''; } catch (e) { pu = ''; }
+            if (pollFr && !target.querySelector('.dcp-poll[data-src]') && (!pu || POLL_OK(pu) || sameSite(pu))) { ph.dataset.src = pu || 'frame'; ph.dataset.kind = 'frame'; } // 이 갤러리와 같은 디시 주소의 투표 틀 (주소는 표시로만 적어 둠 — 불러오는 것은 그 글 화면)
+            else if (POLL_OK(u) && !target.querySelector('.dcp-poll[data-src]')) {
               ph.dataset.src = httpsOf(u);
               const ph0 = parseInt(n.getAttribute('height') || '', 10);
               if (ph0 > 0) ph.dataset.h = String(Math.min(1200, ph0));
@@ -547,9 +551,29 @@
       f.style.height = Math.max(0, Math.min(1200, d.height | 0)) + 'px';
     }
   });
-  function mountPolls(body, openDc) {
+  function mountPolls(body, openDc, href) {
     for (const ph of body.querySelectorAll('.dcp-poll[data-src]')) {
-      if (!POLL_OK(ph.dataset.src)) continue;
+      if (ph.dataset.kind !== 'frame' && !POLL_OK(ph.dataset.src)) continue;
+      if (ph.dataset.kind === 'frame') {
+        if (!href) continue;
+        // 글 속 투표 틀(pollFrame): 그 글 화면을 틀로 불러와 투표 틀만 보여 줌. 이 투표 틀은 바깥 글 화면을 보고 움직여서(로그인 안내 · 원본 글인지 확인 · 높이 맞춤 · 글 주소 확인)
+        // 글 화면 안에 있어야 디시에서처럼 돎 — 투표하기 · 결과 보기는 전부 디시가 처리함
+        const pbox = el('div', 'dcp-pollbox fr'), pnote = el('div', 'dcp-pollnote', '투표가 안 보이면'), pgo = el('button', null, '디시 화면에서 열기');
+        const pf = writeFrame(href, null, { title: '디시 투표', loading: '디시 투표 불러오는 중', fail: '투표를 불러오지 못했어요. 아래 [디시 화면에서 열기]로 봐 주세요.',
+          css: 'html, body { background: ' + (S.appLight ? '#ffffff' : '#313338') + ' !important; } .dcp-keep { padding: 0 !important; } .dcp-keep iframe, iframe.dcp-keep { display: block !important; max-width: 100% !important; border: 0 !important; }',
+          prepare: (doc) => {
+            const f = doc.querySelector('.write_div iframe#pollFrame, .write_div iframe[name="pollFrame"]');
+            if (!f) return null;
+            const w = f.parentElement; // 디시는 틀을 빈 div 하나로 감싸 둠 → 그 div 를 보여 줌 (다른 것이 같이 들어 있으면 틀만)
+            return w && w.tagName === 'DIV' && !w.classList.contains('write_div') && w.children.length === 1 ? w : f;
+          } });
+        pgo.type = 'button';
+        pgo.addEventListener('click', openDc);
+        pnote.append(pgo);
+        pbox.append(pf.msg, pf.fr, pnote);
+        ph.replaceWith(pbox);
+        continue;
+      }
       const box = el('div', 'dcp-pollbox'), f = el('iframe'), note = el('div', 'dcp-pollnote', '투표가 안 보이면'), go = el('button', null, '디시 화면에서 열기');
       f.src = ph.dataset.src;
       f.title = '디시 투표';
@@ -2056,6 +2080,9 @@
     /* 글 속 투표: 디시 투표 틀을 그대로 (디시 색 그대로 · 높이는 디시가 알려 주는 대로) */
     .app .dcp-pollbox { max-width: 520px; margin: 10px 0; }
     .app .dcp-pollbox iframe { display: block; width: 100%; min-height: 60px; border: 0; border-radius: 12px; background: #fff; }
+    .app .dcp-pollbox.fr iframe { min-height: 0; border-radius: 0; background: transparent; }
+    .app .dcp-pollbox .dcp-in-msg { padding: 8px 0; color: var(--d); font-size: 13px; }
+    .app .dcp-pollbox .dcp-in-msg[hidden] { display: none; }
     .app .dcp-pollnote { margin-top: 6px; font-size: 12px; color: var(--d); }
     .app .dcp-pollnote button { margin-left: 4px; padding: 0; color: var(--l); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
     .app .dcp-poll { color: var(--d); }
@@ -2920,7 +2947,7 @@
     getPost(no, d.href, !auto).then((node) => { // 내가 직접 연 글은 간격 없이 (자동으로 열린 글은 전처럼)
       if (appSel !== no) return;
       body.replaceChildren(...clonePost(node, !auto, S.appLight ? 'light' : 'dark').childNodes); // 자동으로 연 글에서는 유튜브를 저절로 틀지 않음
-      mountPolls(body, () => openCompose(d.href, 'view', no));
+      mountPolls(body, () => openCompose(d.href, 'view', no), d.href);
       const mine = !!w.uid && w.uid === myUid(); // 내가 쓴 글일 때만 (비밀번호로 쓴 글은 [디시 화면]에서 수정 · 삭제)
       bMod.hidden = !(mine && node.dataset.mod);
       bDel.hidden = !(mine && node.dataset.del);
