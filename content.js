@@ -447,6 +447,8 @@
     const tools = [...doc.querySelectorAll('.view_bottom_btnbox button, .view_bottom_btnbox a')].map((b) => b.textContent.replace(/\s+/g, ''));
     if (tools.includes('수정')) box.dataset.mod = '1'; // 디시가 보여 줄 때만 (내 글이거나 비밀번호로 쓴 글)
     if (tools.includes('삭제')) box.dataset.del = '1';
+    if ([...doc.querySelectorAll('.useradmin_btnbox')].some((b) => !b.closest('.view_comment, .comment_wrap, .comment_box'))) box.dataset.mng = '1'; // 매니저에게만 내려오는 글 관리 단추 칸
+    if (doc.querySelector('#minor_manager_checkbox-tmpl, #minor_manager_commment_buttons-tmpl')) box.dataset.mngc = '1';                          // 매니저에게만 내려오는 댓글 관리 틀
     return box;
   }
 
@@ -1044,10 +1046,15 @@
     if (!sameSite(href)) { msg.textContent = '디시 주소가 아니어서 불러오지 않았어요.'; return { msg, fr }; }
     fr.setAttribute('scrolling', 'no');
     fr.style.height = '0px';
-    let ro = null;
+    let ro = null, loads = 0;
     fr.addEventListener('load', () => {
       let doc = null;
       try { doc = fr.contentDocument; } catch (e) { doc = null; }
+      if (opt.onLeave && ++loads > 1) { // 칸 안의 디시 화면이 다시 열림: 같은 글 화면이면 다시 잘라 보여 주고, 다른 곳(글을 지워 목록으로 간 것 등)이면 알려 줌
+        let same = false;
+        try { const u = new URL(doc.location.href), w = new URL(href, location.href); same = u.pathname === w.pathname && u.searchParams.get('no') === w.searchParams.get('no'); } catch (e) { same = false; }
+        if (!same) { fr.style.height = '0px'; opt.onLeave(); return; }
+      }
       const find = () => (opt.prepare ? opt.prepare(doc) : (opt.pick ? doc.querySelector(opt.pick) : (doc.querySelector('.view_comment .cmt_write_box') || doc.querySelector('.cmt_write_box'))));
       const fail = () => { msg.textContent = opt.fail || '이 글의 댓글 쓰기 칸을 불러오지 못했어요. 글을 열어서 써 주세요.'; msg.hidden = false; fr.style.height = '0px'; };
       let target = null, tries = 0;
@@ -1076,6 +1083,7 @@
       let lastH = -1;
       const fit = () => {
         let h = target.getBoundingClientRect().height;
+        if (opt.fitAll) for (const k of target.querySelectorAll('*')) { const r = k.getBoundingClientRect(); if (r.width > 0 && r.height > 0) h = Math.max(h, r.bottom + 6); } // 그 칸 안에 뜨는 창(차단 사유 등)까지
         for (const id of ['#div_con', '#div_txtcon', '#cmt_delpw_box']) { // 디시콘 · 글자콘 창이 열리면 그 아래 끝까지 칸을 늘림
           const pop = doc.querySelector(id);
           if (pop && win.getComputedStyle(pop).display !== 'none') h = Math.max(h, pop.getBoundingClientRect().bottom + 10);
@@ -1777,6 +1785,17 @@
     .app .ginfo .grel a { height: 26px; padding: 0 10px; border-radius: 13px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 600; line-height: 26px; }
     .app .ginfo .grel a:hover { color: var(--f0); }
     .app .ginfo .grel em { font-style: normal; font-size: 12.5px; color: var(--d); }
+    /* 매니저: 글 관리 단추 칸 · 댓글 관리 칸 (디시 것을 불러옴) */
+    .app .rh .top .x .tx.on { background: var(--b4); color: var(--f0); }
+    .app .rh .mfr { margin-top: 12px; padding: 8px 10px; border-radius: 10px; background: var(--b1); }
+    .app :is(.mfr, .mcfr) .dcp-in-msg { padding: 4px 2px; color: var(--d); font-size: 13px; }
+    .app :is(.mfr, .mcfr) .dcp-in-msg[hidden] { display: none; }
+    .app :is(.mfr, .mcfr) iframe { display: block; width: 100%; border: 0; border-radius: 8px; background: var(--b2); }
+    .app .mcfr { margin: 4px 0 12px; }
+    .app .ch .cmng { margin-left: 8px; height: 24px; padding: 0 9px; border-radius: 6px; background: var(--b3); color: var(--s); font-size: 12px; font-weight: 700; }
+    .app .ch .cmng:hover { color: var(--f0); }
+    .app .ch .cmng.on { background: var(--a); color: #fff; }
+    .app .ch .cmng[hidden] { display: none; }
     /* 왼쪽 칸: 최근 방문 지우기 */
     .app .g .gdel { flex: none; width: 22px; height: 22px; margin-left: auto; margin-right: -2px; border-radius: 6px; display: none; place-items: center; color: var(--d); }
     .app .g:hover .gdel { display: grid; }
@@ -1853,6 +1872,17 @@
   `;
   const APP_LYR_CSS_L = `
     html, body { background: #fff !important; }` + APP_LYR_BASE;
+  const APP_MNG_BASE = `
+    .dcp-keep { padding: 2px 0 6px !important; margin: 0 !important; border: 0 !important; background: transparent !important; text-align: left !important; height: auto !important; }
+    .dcp-keep.useradmin_btnbox .pop_wrap, .dcp-keep .useradmin_btnbox .pop_wrap { position: relative !important; left: auto !important; right: auto !important; top: auto !important; bottom: auto !important; margin: 8px 0 0 !important; float: none !important; }
+  `;
+  const APP_MNG_CSS = `
+    html, body { background: #313338 !important; }` + APP_MNG_BASE + `
+    .dcp-keep { filter: invert(.8) hue-rotate(180deg) !important; }
+    .dcp-keep img, .dcp-keep video { filter: invert(1) contrast(1.6667) hue-rotate(180deg) !important; }
+  `;
+  const APP_MNG_CSS_L = `
+    html, body { background: #fff !important; }` + APP_MNG_BASE;
   const APP_VOTE_CSS_L = `
     html, body { background: #fff !important; }
     .dcp-keep { right: auto !important; width: 416px !important; padding: 6px 0 !important; background: #f2f3f5 !important; border: 0 !important; border-radius: 12px !important; }
@@ -2173,7 +2203,7 @@
     const d = rowData(row), w = writerOf(row);
     if (!d.href) return;
     appSel = no;
-    if (!auto) followAt = Date.now(); // 내가 고른 글은 적어도 followSec 초 동안은 넘기지 않음
+    if (!auto) { followAt = Date.now(); followQ = followQ.filter((n) => n !== no); } // 내가 고른 글은 적어도 followSec 초 동안은 넘기지 않음 · 자동으로 열 차례를 기다리던 글이면 그 줄에서 뺌 (이미 봤으니 또 열지 않게)
     appEl.classList.add('reading');
     markRead(no, d.cmt);
     appEl.querySelectorAll('.r').forEach((n) => {
@@ -2197,19 +2227,53 @@
     const bDel = tx('삭제', '이 글 지우기 (디시의 삭제 화면이 이 창에 떠요)', () => openCompose(editUrl(d.href, 'delete'), 'delete', no));
     const bDc = tx('디시 화면', '디시 원래 글 화면을 이 창에서 열기 (여기 없는 디시 기능은 거기서)', () => openCompose(d.href, 'view', no));
     bMod.hidden = bDel.hidden = true; // 글을 받아 온 뒤, 디시가 수정 · 삭제 단추를 보여 주는 글에서만 켬
-    acts.append(bMod, bDel, bDc, reload, out, shut);
+    // 매니저 단추: 디시가 이 글에 매니저용 단추 칸을 내려 줄 때만 보임. 누르면 그 칸을 통째로 불러와 보여 줌 (단추를 누르는 것 · 확인 · 처리는 디시 것 그대로)
+    const mfr = el('div', 'mfr'), mcBox = el('div', 'mcfr');
+    mfr.hidden = mcBox.hidden = true;
+    let mf = null, mc = null;
+    const shutMng = () => { mf = null; mfr.replaceChildren(); mfr.hidden = true; bMng.classList.remove('on'); };
+    const bMng = tx('관리', '매니저 단추 (디시가 이 글에 보여 주는 관리 단추 칸을 그대로 불러와요)', () => {
+      if (mf) { shutMng(); return; }
+      mf = writeFrame(d.href, null, { prepare: (doc) => [...doc.querySelectorAll('.useradmin_btnbox')].find((b) => !b.closest('.view_comment, .comment_wrap, .comment_box')) || null,
+        css: S.appLight ? APP_MNG_CSS_L : APP_MNG_CSS, target: '_blank', fitAll: true, title: '글 관리', loading: '디시 관리 단추 불러오는 중',
+        fail: '이 글의 관리 단추를 불러오지 못했어요. [디시 화면]에서 해 주세요.',
+        onLeave: () => { // 글을 지우는 등으로 디시가 다른 화면으로 넘어감 → 칸을 닫고 목록 · 글을 다시 확인
+          shutMng();
+          postCache.delete(no);
+          backoff = 0;
+          tick();
+          if (appSel === no) openPost(no);
+        } });
+      mfr.replaceChildren(mf.msg, mf.fr);
+      mfr.hidden = false;
+      bMng.classList.add('on');
+    });
+    const mcBtn = el('button', 'cmng', '댓글 관리');
+    mcBtn.type = 'button';
+    mcBtn.title = '매니저 댓글 관리 (디시의 댓글 영역을 그대로 불러와요 — 선택 · 삭제 · 차단 단추 포함)';
+    mcBtn.addEventListener('click', () => {
+      if (mc) { mc = null; mcBox.replaceChildren(); mcBox.hidden = true; cms.hidden = false; mcBtn.classList.remove('on'); loadComments(true); return; }
+      mc = writeFrame(d.href, null, { pick: '.view_comment', css: S.appLight ? APP_MNG_CSS_L : APP_MNG_CSS, target: '_blank', title: '댓글 관리', loading: '디시 댓글 관리 화면 불러오는 중',
+        fail: '디시 댓글 영역을 불러오지 못했어요. [디시 화면]에서 해 주세요.' });
+      mcBox.replaceChildren(mc.msg, mc.fr);
+      mcBox.hidden = false;
+      cms.hidden = true;
+      mcBtn.classList.add('on');
+    });
+    bMng.hidden = mcBtn.hidden = true;
+    acts.append(bMod, bDel, bMng, bDc, reload, out, shut);
     top.append(acts);
     const by = el('div', 'by');
     whoInto(by, d);
     const nb = by.querySelector('b');
     if (nb) { nb.classList.add('who'); nb.title = '이 글쓴이의 글 찾기 · 갤로그'; nb.addEventListener('click', () => userMenu(nb, { nick: d.nick, uid: w.uid, ip: d.ip })); }
     by.append(' · ' + (row.querySelector('.gall_date')?.getAttribute('title') || d.date) + ' · 조회 ' + d.views);
-    rh.append(top, el('h2', null, d.title), by);
+    rh.append(top, el('h2', null, d.title), by, mfr);
 
     const scroll = el('div', 'scroll'), body = el('div', 'body'), vote = el('div', 'vote'), vlyr = el('div', 'vlyr'), ch = el('div', 'ch'), cms = el('div', 'cms');
     body.append(el('div', 'msg', '글 불러오는 중'));
     const csort = el('div', 'csort'); // 댓글 정렬: 디시 글 화면의 등록순 · 최신순 · 답글순
-    const setCh = (n) => ch.replaceChildren('댓글 ', el('b', null, String(n)), csort);
+    const setCh = (n) => ch.replaceChildren('댓글 ', el('b', null, String(n)), mcBtn, csort);
     for (const [v, name] of [['D', '등록순'], ['N', '최신순'], ['R', '답글순']]) {
       const b = el('button', (cmtSortNow() || 'D') === v ? 'on' : '', name);
       b.type = 'button';
@@ -2228,7 +2292,7 @@
     setCh(d.cmt);
     vlyr.hidden = true;
     cms.append(el('div', 'msg', '댓글 불러오는 중'));
-    scroll.append(body, vote, vlyr, ch, cms);
+    scroll.append(body, vote, vlyr, ch, mcBox, cms);
 
     const dock = el('div', 'dock'), ph = el('button', 'write');
     ph.type = 'button';
@@ -2245,6 +2309,8 @@
       const mine = !!w.uid && w.uid === myUid(); // 내가 쓴 글일 때만 (비밀번호로 쓴 글은 [디시 화면]에서 수정 · 삭제)
       bMod.hidden = !(mine && node.dataset.mod);
       bDel.hidden = !(mine && node.dataset.del);
+      bMng.hidden = !node.dataset.mng;
+      mcBtn.hidden = !node.dataset.mngc;
       // 추천 · 비추천: 단추에 지금 숫자를 보여 주고, 누르면 그 글 화면의 진짜 추천 칸(안 보이게 불러 둠)의 단추를 한 번 대신 눌러 줌.
       // 숫자는 디시가 그 칸에 고쳐 적는 것을 그대로 옮김 (결과 알림은 디시 것이 그대로 뜸). 마우스를 올리면 미리 불러 두고, 그때 숫자도 지금 것으로 맞춤.
       const up = el('button', 'vup'), down = el('button', 'vdn'), upN = el('b', null, '0'), downN = el('b', null, '0'), upFix = el('small'), vh = el('div', 'vhold');
@@ -2645,7 +2711,7 @@
   //    읽기 창에서 마우스를 움직이거나 굴리는 중 · 댓글이나 글을 쓰는 중에는 넘기지 않고 기다림.
   const FOLLOW_MAX = 12;          // 밀린 글은 이만큼만 기억 (더 밀리면 오래된 것부터 건너뜀)
   let followQ = [], followTimer = 0, followAt = 0, readTouch = 0, mediaWas = false;
-  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock.writing, .cfr, .compose, .cmdk, .umenu, .vlyr.has') || Date.now() - readTouch < 6000); // 댓글 · 답글 · 글을 쓰는 중이거나 방금 읽기 창에서 움직였으면
+  const followBusy = () => !!appEl && (!!appEl.querySelector('.dock.writing, .cfr, .compose, .cmdk, .umenu, .vlyr.has, .mfr:not([hidden]), .mcfr:not([hidden])') || Date.now() - readTouch < 6000); // 댓글 · 답글 · 글을 쓰는 중이거나 방금 읽기 창에서 움직였으면
   const MEDIA_MAX = 15 * 60 * 1000; // 영상을 기다리는 가장 긴 시간
   function mediaBusy() { // 지금 읽는 글에서 저절로 도는 영상(움짤 · 디시 영상)이 아직 한 번 다 안 돌았는지
     if (!appEl || !S.followVid) return false;
@@ -2679,7 +2745,7 @@
   }
   function pushFollow(nos) {
     if (!appEl || !S.follow) return;
-    const add = nos.map(String).filter((n) => n !== appSel && !followQ.includes(n)).sort((a, b) => a - b); // 먼저 올라온 글부터
+    const add = nos.map(String).filter((n) => n !== appSel && !followQ.includes(n) && readMap[n] == null).sort((a, b) => a - b); // 먼저 올라온 글부터 (이미 열어 본 글은 뺌)
     if (!add.length) return;
     followQ = [...followQ, ...add].slice(-FOLLOW_MAX);
     stepFollow();
@@ -2688,7 +2754,7 @@
     clearTimeout(followTimer);
     followTimer = 0;
     if (!appEl || !S.follow) { followQ = []; drawFollow(); return; }
-    while (followQ.length && !rows().some((r) => r.dataset.no === followQ[0])) followQ.shift(); // 그새 목록에서 빠진 글은 건너뜀
+    while (followQ.length && (readMap[followQ[0]] != null || !rows().some((r) => r.dataset.no === followQ[0]))) followQ.shift(); // 그새 내가 열어 본 글 · 목록에서 빠진 글은 건너뜀
     if (!followQ.length) { drawFollow(); return; }
     const media = mediaBusy();
     if (media) mediaWas = true;
