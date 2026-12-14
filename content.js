@@ -2796,16 +2796,17 @@
     if (cic) n.append(nickMark(cic));
     if (!c.user_id && c.ip) n.append(el('small', null, '(' + c.ip + ')'));
     if (op) n.append(el('em', null, '글쓴이'));
-    if (c.my_cmt === 'Y' || (!!c.user_id && c.user_id === myUid())) n.append(el('span', 'mtag', '내 댓글'));
+    // 내가 쓴 댓글: 로그인한 내 아이디와 댓글 쓴 아이디가 같을 때만. 디시의 my_cmt 는 '비밀번호 없이 바로 지울 수 있는 댓글'이라는 뜻이라(comment.js) 남의 댓글에도 Y 가 올 수 있음 → 이름표에는 안 씀
+    const meC = myUid(), isMineC = !!c.user_id && !!meC && c.user_id === meC;
+    if (isMineC) n.append(el('span', 'mtag', '내 댓글'));
     n.append(el('small', null, shortTime(c.reg_date)));
     if (/^\d+$/.test(String(c.no || '')) && c.no !== '0') { // 디시 댓글 번호가 있어야 답글 · 삭제를 걸 수 있음
       box.dataset.cno = String(c.no);
       const act = el('span', 'cact');
       const mk = (cls, text, tip) => { const b = el('button', cls, text); b.type = 'button'; b.title = tip; return b; };
       act.append(mk('cre', '답글', '이 댓글에 답글 달기'));
-      const mineC = c.my_cmt === 'Y' || (!!c.user_id && c.user_id === myUid()); // 내 댓글일 때만 (비밀번호로 쓴 댓글은 [디시 화면]에서)
-      if (mineC && +c.modify_remain > 0) act.append(mk('cmod', '수정', '이 댓글 고치기'));
-      if (mineC && c.del_btn === 'Y') act.append(mk('cdel', '삭제', '이 댓글 지우기'));
+      if (isMineC && +c.modify_remain > 0) act.append(mk('cmod', '수정', '이 댓글 고치기'));                                   // 고치기는 내가 쓴 댓글만
+      if ((isMineC || c.my_cmt === 'Y') && c.del_btn === 'Y') act.append(mk('cdel', '삭제', '이 댓글 지우기'));                // 지우기는 디시가 바로 지울 수 있다고 알려 준 댓글 (비밀번호로 쓴 댓글은 [디시 화면]에서)
       n.append(act);
     }
     const x = el('div', 'x');
