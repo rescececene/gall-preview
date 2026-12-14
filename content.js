@@ -71,6 +71,10 @@
   const cache = new Map();   // 글 번호 -> { at, cnt, data } 또는 { promise }
   const queue = [];
   let pumping = false, lastReq = 0, pausedUntil = 0;
+  const FAST_MAX = 4;       // 직접 연 글(fast)은 1초에 요청 네 번까지 간격 없이 보냄 (글 화면 + 댓글 = 글 두 개 몫)
+  const sentAt = [];        // 최근 1초 동안 요청을 보낸 시각
+  let pumpWake = null;      // 간격을 기다리는 중이면, 깨우는 함수
+  const wakePump = () => { if (pumpWake) pumpWake(); };
 
   // 댓글 정렬: 디시 글 화면의 등록순(D) · 최신순(N) · 답글순(R)과 같은 값을 댓글 주소에 같이 보냄 (새 화면에서 고른 것만 · 등록순은 원래대로 빈 값)
   const cmtSortNow = () => (S.app && IS_LIST && /^[NR]$/.test(S.cmtSort) ? S.cmtSort : '');
@@ -110,33 +114,46 @@
     if (pumping) return;
     pumping = true;
     while (queue.length) {
-      const wait = Math.max(lastReq + GAP, pausedUntil) - Date.now();
-      if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+      const now = Date.now();
+      while (sentAt.length && now - sentAt[0] > 1000) sentAt.shift();
+      const fast = !!queue[0].fast && sentAt.length < FAST_MAX; // 방금 직접 연 글: 간격을 안 둠
+      const wait = Math.max(fast ? 0 : lastReq + GAP, pausedUntil) - now;
+      if (wait > 0) { // 기다리는 사이에 직접 연 글이 맨 앞에 서면 바로 깨어나 다시 따짐
+        await new Promise((ok) => { const t = setTimeout(ok, wait); pumpWake = () => { clearTimeout(t); ok(); }; });
+        pumpWake = null;
+        continue;
+      }
       const job = queue.shift();
       if (!job) break; // 기다리는 사이에 설정이 바뀌어 줄이 비워진 경우
       lastReq = Date.now();
-      try {
-        job.ok(await (job.run ? job.run() : fetchComments(job.no)));
-      } catch (e) {
-        if (!e || !e.soft) pausedUntil = Date.now() + 60000; // 막히면 1분 쉼 (글 구조를 못 찾은 것은 막힌 게 아님)
-        job.fail(e);
-      }
+      sentAt.push(lastReq);
+      const done = (async () => {
+        try {
+          job.ok(await (job.run ? job.run() : fetchComments(job.no)));
+        } catch (e) {
+          if (!e || !e.soft) pausedUntil = Date.now() + 60000; // 막히면 1분 쉼 (글 구조를 못 찾은 것은 막힌 게 아님)
+          job.fail(e);
+        }
+      })();
+      if (!fast) await done; // 직접 연 글의 요청(글 화면 · 댓글)은 앞 것이 끝나길 기다리지 않고 같이 보냄
     }
     pumping = false;
   }
 
-  function getComments(no, cnt, urgent) {
+  function getComments(no, cnt, urgent, fast) { // fast = 읽기 창에서 직접 연 글 (간격을 기다리지 않음)
     const c = cache.get(no);
     if (c && c.promise) {
       if (urgent) { // 기다리는 줄 맨 앞으로
         const i = queue.findIndex((q) => q.no === no);
         if (i > 0) queue.unshift(queue.splice(i, 1)[0]);
+        if (fast && i >= 0) { queue[0].fast = true; wakePump(); }
       }
       return c.promise;
     }
     if (c && c.cnt === cnt && Date.now() - c.at < CACHE_MS) return Promise.resolve(c.data);
     const promise = new Promise((ok, fail) => {
-      queue[urgent ? 'unshift' : 'push']({ no, ok, fail });
+      queue[urgent ? 'unshift' : 'push']({ no, ok, fail, fast: !!fast });
+      if (fast) wakePump();
     }).then((data) => {
       cache.set(no, { at: Date.now(), cnt, data });
       return data;
@@ -583,12 +600,16 @@
   }
 
   const postCache = new Map(); // 글 번호 -> { at, node } 또는 { promise }
-  function getPost(no, url) {
+  function getPost(no, url, fast) { // fast = 읽기 창에서 직접 연 글 (간격을 기다리지 않음)
     const c = postCache.get(no);
-    if (c && c.promise) return c.promise;
+    if (c && c.promise) {
+      if (fast) { const i = queue.findIndex((q) => q.no === 'p' + no); if (i >= 0) { const j = queue.splice(i, 1)[0]; j.fast = true; queue.unshift(j); wakePump(); } } // 줄 서 있던 것이면 맨 앞으로
+      return c.promise;
+    }
     if (c && Date.now() - c.at < 300000) return Promise.resolve(c.node);
     const promise = new Promise((ok, fail) => {
-      queue.unshift({ no: 'p' + no, run: () => fetchPost(url), ok, fail });
+      queue.unshift({ no: 'p' + no, run: () => fetchPost(url), ok, fail, fast: !!fast });
+      if (fast) wakePump();
     }).then((node) => {
       postCache.set(no, { at: Date.now(), node });
       return node;
@@ -2839,7 +2860,7 @@
     dropPeek(no);
     drawFollow();
 
-    getPost(no, d.href).then((node) => {
+    getPost(no, d.href, !auto).then((node) => { // 내가 직접 연 글은 간격 없이 (자동으로 열린 글은 전처럼)
       if (appSel !== no) return;
       body.replaceChildren(...clonePost(node, !auto, S.appLight ? 'light' : 'dark').childNodes); // 자동으로 연 글에서는 유튜브를 저절로 틀지 않음
       mountPolls(body, () => openCompose(d.href, 'view', no));
@@ -2939,7 +2960,7 @@
     const loadComments = (fresh) => {
       if (fresh) cache.delete(no);
       openRowCnt = cmtCount(row);
-      getComments(no, fresh ? -1 : cmtCount(row), true).then(function draw(data) {
+      getComments(no, fresh ? -1 : cmtCount(row), true, !auto).then(function draw(data) {
         if (appSel !== no) return;
         const shown = data.list.filter((c) => !dcBlocked({ text: String(c.memo || '').replace(/<[^>]*>/g, ''), nick: c.name, ip: c.ip, uid: c.user_id })); // 디시에서 차단해 둔 사람 · 낱말의 댓글은 뺌
         setCh(Math.max(data.total, data.list.length));
