@@ -2057,16 +2057,20 @@
     .app .dcp-pollnote button { margin-left: 4px; padding: 0; color: var(--l); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
     .app .dcp-poll { color: var(--d); }
     .app .cm.rep { margin-left: 14px; padding-left: 14px; border-left: 2px solid var(--ln); }
-    .app .dock { flex: none; margin: 8px 28px 18px; }
+    .app .dock { flex: none; margin: 3px 23px 4px; }
     .app .scroll .dock { margin: 14px 0 22px; }
     .app .cms .msg.empty { padding: 8px 0 0 !important; text-align: left !important; }
-    .app .write { width: 100%; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 10px; background: var(--b3); color: var(--d); font-size: 14.5px; cursor: text; }
+    .app .write { width: calc(100% - 10px); margin: 5px 5px 14px; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 7px 0 20px; border-radius: 26px; background: #2b2d31; color: var(--d); font-size: 15px; cursor: text;
+                  box-shadow: 0 4px 14px rgba(0, 0, 0, .26), inset 0 0 0 1px rgba(255, 255, 255, .09); }
+    .app.light .write { background: #fff; box-shadow: 0 4px 14px rgba(20, 24, 60, .10), inset 0 0 0 1px rgba(0, 0, 0, .11); }
+    .app .write:hover { box-shadow: 0 6px 20px rgba(88, 101, 242, .28), inset 0 0 0 2px var(--a); }
     .app .write span:first-child { margin-right: auto; }
-    .app .write .ic { width: 20px; height: 20px; color: var(--s); }
-    .app .write b { height: 32px; padding: 0 14px; border-radius: 8px; background: var(--a); color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+    .app .write .ic { width: 20px; height: 20px; margin-right: 6px; color: var(--s); }
+    .app .write b { width: 38px; height: 38px; border-radius: 50%; background: var(--b4); color: var(--s); font-size: 0; display: grid; place-items: center; }
+    .app .write b::before { content: "↑"; font: 700 20px "Segoe UI", sans-serif; }
     .app .dock .dcp-in-msg { padding: 12px 4px; color: var(--d); font-size: 13.5px; }
     .app .dock .dcp-in-msg[hidden] { display: none; }
-    .app .dock iframe { display: block; width: 100%; border: 0; border-radius: 10px; background: var(--b2); }
+    .app .dock iframe { display: block; width: 100%; border: 0; background: var(--b2); }
     /* 미리 불러 둔 디시 칸(hidden)은 누르기 전까지 정말로 안 보이게 — 위의 'iframe { display: block }' 규칙들이 hidden 을 이겨서 마우스만 올려도 칸이 비쳤음 */
     .app iframe[hidden] { display: none !important; }
     /* 글 본문: 글쓴이가 넣은 색 · 양식 (paintPost 가 입힘) */
@@ -2223,15 +2227,43 @@
     .dcp-keep .cmt_cont_bottm > .fr > :is(.repley_add, .btn_cmt_edit_save), .dcp-keep .cmt_cont_bottm > .fr > :is(.repley_add, .btn_cmt_edit_save):hover { padding: 0 15px !important; background: var(--w-ac) !important; color: #fff !important; font-weight: 700 !important; }
     .dcp-keep .cmt_cont_bottm > .fr > .btn_cmt_edit_cancel { background: var(--w-hov) !important; }
     .dcp-keep .cmt_cont_bottm > .fr > .cmt_timer { color: var(--w-s) !important; font-size: 12.5px !important; }
+    /* ── 입력창 모양 (1.7.28 · 사용자가 고른 '요즘 채팅 입력창식'): 쉬는 동안은 둥근 한 줄, 쓰기 시작하면 카드로 펼쳐짐. 아이콘은 글자 모양이라 그림 파일을 안 씀. 단추 규칙은 바로 아래 자식만(창 안으로 안 번지게) */
+    .dcp-keep { padding: 5px 5px 14px !important; }
+    .dcp-keep .cmt_txt_cont { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; min-height: 52px !important; padding: 7px 7px 7px 20px !important; border-radius: 26px !important; background: var(--w-card) !important;
+      box-shadow: 0 4px 14px var(--w-sh), inset 0 0 0 1px var(--w-line) !important; transition: box-shadow .14s ease; }
+    .dcp-keep .cmt_txt_cont:focus-within, .dcp-keep.dcp-typing .cmt_txt_cont { box-shadow: 0 6px 20px var(--w-glow), inset 0 0 0 2px var(--w-ac) !important; }
+    .dcp-keep.dcp-typing .cmt_txt_cont { flex-direction: column !important; align-items: stretch !important; gap: 8px !important; padding: 14px 10px 10px 18px !important; border-radius: 22px !important; }
+    .dcp-keep .cmt_write > textarea { font-size: 15px !important; }
+    .dcp-keep.dcp-typing .cmt_write { flex: none !important; padding-bottom: 20px !important; }
+    .dcp-keep.dcp-typing .cmt_write > textarea { height: 64px !important; padding: 2px 8px 2px 0 !important; }
+    .dcp-keep .cmt_textarea_label { font-size: 0 !important; }
+    .dcp-keep .cmt_textarea_label::before { content: "댓글 쓰기"; font-size: 15px; color: var(--w-d); }
+    .dcp-keep.dcp-typing .cmt_textarea_label { display: block !important; top: auto !important; bottom: 0 !important; right: 8px !important; height: 16px !important; font-size: 11px !important; line-height: 16px !important; } /* 글 칸 아래에 작게 · 자리(폭)를 밀어내지 않게 띄워서 놓음 */
+    .dcp-keep.dcp-typing .cmt_textarea_label::before { content: none; }
+    .dcp-keep .cmt_cont_bottm, .dcp-keep .dccon_guidebox { gap: 6px !important; }
+    .dcp-keep.dcp-typing .cmt_cont_bottm { width: 100% !important; margin: 0 !important; justify-content: space-between !important; }
+    .dcp-keep.dcp-typing .dccon_guidebox { margin-left: -8px !important; }
+    .dcp-keep .cmt_cont_bottm > .fr { margin-left: auto !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add { order: 9; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; width: 38px !important; height: 38px !important; padding: 0 !important; border-radius: 19px !important; font-size: 0 !important; line-height: 1 !important; }
+    .dcp-keep.dcp-typing .cmt_cont_bottm > .dccon_guidebox > button { width: auto !important; padding: 0 13px 0 10px !important; background: var(--w-chip) !important; font-size: 12.5px !important; font-weight: 700 !important; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button:hover { background: var(--w-hov) !important; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button.tx_dccon::before { content: "☺"; font-family: "Segoe UI Symbol", sans-serif; font-size: 21px; font-weight: 400; line-height: 1; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button.tx_txtcon::before { content: "가"; display: inline-grid; place-items: center; width: 19px; height: 19px; box-sizing: border-box; border: 1.8px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1; }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add, .dcp-keep .cmt_cont_bottm > .fr > .repley_add:hover { display: inline-grid !important; place-items: center; width: 38px !important; height: 38px !important; padding: 0 !important; border-radius: 50% !important; background: var(--w-hov) !important; color: var(--w-s) !important; font-size: 0 !important; line-height: 1 !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add:hover, .dcp-keep.dcp-typing .cmt_cont_bottm > .fr > .repley_add { background: var(--w-ac) !important; color: #fff !important; }
+    .dcp-keep.dcp-typing .cmt_cont_bottm > .fr > .repley_add { box-shadow: 0 4px 14px var(--w-glow); }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add::before { content: "↑"; font-family: "Segoe UI", sans-serif; font-size: 20px; font-weight: 700; }
+    .dcp-keep .cmt_cont_bottm > .fr > :is(.btn_cmt_edit_save, .btn_cmt_edit_cancel) { height: 36px !important; padding: 0 16px !important; border-radius: 18px !important; }
   `;
   const APP_WRITE_CSS = `
-    :root { --w-bg: #313338; --w-box: #383a40; --w-in: #1e1f22; --w-f: #f2f3f5; --w-s: #b5bac1; --w-d: #80848e; --w-hov: #404249; --w-ac: #5865f2; }` + APP_WRITE_BASE + `
+    :root { --w-bg: #313338; --w-box: #383a40; --w-in: #1e1f22; --w-f: #f2f3f5; --w-s: #b5bac1; --w-d: #80848e; --w-hov: #404249; --w-ac: #5865f2; --w-card: #2b2d31; --w-line: rgba(255, 255, 255, .09); --w-glow: rgba(88, 101, 242, .32); --w-chip: rgba(255, 255, 255, .07); --w-sh: rgba(0, 0, 0, .26); }` + APP_WRITE_BASE + `
     /* 디시콘 · 글자콘 창도 어둡게: 창을 통째로 뒤집고(흰 바탕 → 어두운 회색), 디시콘 그림 · 글자콘 미리보기 · 색 고르는 동그라미는 원래 색으로 되돌림 */
     #div_con, #div_txtcon { filter: invert(.9) hue-rotate(180deg) !important; border-radius: 10px !important; }
     #div_con img, #div_con video, #div_txtcon img, #div_txtcon video, #div_txtcon .coment_dccon_txt, #div_txtcon .btn_color, #div_con .btn_blue, #div_txtcon .btn_blue { filter: invert(1) contrast(1.25) hue-rotate(180deg) !important; }
   `;
   const APP_WRITE_CSS_L = `
-    :root { --w-bg: #ffffff; --w-box: #e8eaed; --w-in: #ffffff; --w-f: #111214; --w-s: #4e5058; --w-d: #6d717a; --w-hov: #d4d7dc; --w-ac: #5865f2; }` + APP_WRITE_BASE;
+    :root { --w-bg: #ffffff; --w-box: #e8eaed; --w-in: #ffffff; --w-f: #111214; --w-s: #4e5058; --w-d: #6d717a; --w-hov: #d4d7dc; --w-ac: #5865f2; --w-card: #ffffff; --w-line: rgba(0, 0, 0, .11); --w-glow: rgba(88, 101, 242, .24); --w-chip: rgba(0, 0, 0, .055); --w-sh: rgba(20, 24, 60, .10); }` + APP_WRITE_BASE;
 
   // ── 글쓰기 · 글 수정 화면: 디시의 진짜 화면(#write_wrap)을 그대로 두고 모양만 새 화면에 맞춤 — 말머리 · 제목 · 편집기(summernote) · 임시저장 · 등록은 전부 디시 것 그대로 움직임.
   //    구조는 저장해 둔 디시 글쓰기 화면 기준 (.write_subject · #subject · .note-editor · #write_option_box · .btn_box.write). 이 화면이 아니면(#write_wrap 이 없으면) 입히지 않음.
@@ -2875,7 +2907,7 @@
 
     const dock = el('div', 'dock'), ph = el('button', 'write');
     ph.type = 'button';
-    ph.append(el('span', null, '댓글을 입력하세요'), svgEl('smile'), el('b', null, '쓰기'));
+    ph.append(el('span', null, '댓글 쓰기'), svgEl('smile'), el('b', null, '쓰기'));
     dock.append(ph);
     if (S.dockFlow) { scroll.append(dock); appEl.querySelector('.read .main').replaceChildren(rh, scroll); } // 입력칸이 댓글 끝에 붙어 따라다님 (댓글이 없으면 글 바로 밑)
     else appEl.querySelector('.read .main').replaceChildren(rh, scroll, dock);
