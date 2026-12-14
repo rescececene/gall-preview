@@ -20,7 +20,7 @@
   // ---------------------------------------------------------------- 설정
   const DEF = { preview: 'hover', lines: 3, auto: true, sec: 10, dark: false, size: 'm', accent: '#5b6cff', skin: 'soft', sync: false,
                 body: true, write: true, cmtColor: true, newMark: true, page: false, wide: false, heat: true, intro: false, noad: false, app: true, rail: true, peek: true,
-                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true, cmtSort: 'D' };
+                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true, cmtSort: 'D', wrAuto: true };
   const SKIN_AC = { soft: '#5b6cff', dc: '#3b4890', talk: '#fee500', win: '#000080' }; // 모양을 바꾸면 그 모양의 기본 색으로
   const S = { ...DEF };
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
@@ -1116,6 +1116,18 @@
       const win = doc.defaultView;
       const popfix = target.matches('.cmt_write_box, .cmt_edit'); // 댓글 · 답글 · 수정 쓰기 칸일 때: 디시콘 · 글자콘 창 자리를 맞춤
       if (popfix) doc.documentElement.classList.add('dcp-popfix');
+      for (const ev of ['mousemove', 'mousedown', 'keydown', 'wheel']) doc.addEventListener(ev, () => { readTouch = Date.now(); }, { passive: true, capture: true }); // 칸 안에서 움직이는 것도 '읽는 중'
+      if (popfix) { // 쓰는 중인지: 글 칸에 커서가 있거나 · 글이 있거나 · 디시콘/글자콘 창이 열려 있을 때 → 글 칸을 키우고(.dcp-typing) 부른 쪽에 알림
+        const popOpen = () => ['#div_con', '#div_txtcon'].some((id) => { const pp = doc.querySelector(id); return !!pp && win.getComputedStyle(pp).display !== 'none'; });
+        const mark = () => {
+          const ta = target.querySelector('textarea');
+          const on = !!ta && (doc.activeElement === ta || !!ta.value);
+          target.classList.toggle('dcp-typing', on);
+          if (opt.onTyping) opt.onTyping(on || popOpen());
+        };
+        for (const ev of ['focusin', 'focusout', 'input', 'click']) doc.addEventListener(ev, () => win.setTimeout(mark, 0), true);
+        mark();
+      }
       let lastH = -1;
       const fit = () => {
         let h = target.getBoundingClientRect().height;
@@ -1131,7 +1143,7 @@
         }
         const hh = Math.ceil(h);
         fr.style.height = hh + 'px';
-        if (opt.keepInView && hh !== lastH && fr.isConnected) fr.scrollIntoView({ block: 'nearest' }); // 칸이 커져서 아래쪽이 가려지면 보이는 데까지 내려 줌
+        if ((typeof opt.keepInView === 'function' ? opt.keepInView() : opt.keepInView) && hh !== lastH && fr.isConnected) fr.scrollIntoView({ block: 'nearest' }); // 칸이 커져서 아래쪽이 가려지면 보이는 데까지 내려 줌
         lastH = hh;
       };
       let raf = 0;
@@ -1864,27 +1876,48 @@
     .w.slim .app .me .login { width: 40px; justify-content: center; padding: 0; }
     .w.slim .app .me .login span:not(.ic) { display: none; }
   `;
-  // 디시 쓰기 칸을 새 화면 색에 맞춤 (칸 안쪽 디시 화면에 들어가는 규칙)
-  const APP_WRITE_CSS = `
-    html, body { background: #313338 !important; }
-    .dcp-keep { background: #313338 !important; padding: 0 !important; }
+  // 디시 쓰기 칸(댓글 · 답글 · 댓글 수정)을 새 화면의 입력 줄 모양으로 (칸 안쪽 디시 화면에 들어가는 규칙):
+  //   둥근 한 칸 안에 글 칸 + 오른쪽에 디시콘 · 글자콘 · 등록 · 로그인한 내 닉네임 칸은 접음(유동의 닉네임 · 비밀번호 칸은 왼쪽에 그대로) · 쓰기 시작하면(.dcp-typing) 글 칸이 커짐.
+  //   칸 · 단추는 전부 디시 것 그대로 — 자리와 색만 바꿈.
+  const APP_WRITE_BASE = `
+    html, body { background: var(--w-bg) !important; }
+    .dcp-keep { padding: 0 !important; border: 0 !important; background: transparent !important; }
     .dcp-keep > .fl { width: 118px !important; }
     .dcp-keep > .fl * { max-width: 118px !important; }
-    .dcp-keep .user_info_input { background: #1e1f22 !important; border: 0 !important; border-radius: 8px !important; }
-    .dcp-keep .user_info_input * { color: #b5bac1 !important; background: transparent !important; border-color: #3a3c43 !important; }
-    .dcp-keep .cmt_txt_cont { margin-left: 128px !important; }
-    .dcp-keep .cmt_write { background: #383a40 !important; border: 0 !important; border-radius: 10px !important; }
-    .dcp-keep textarea { background: transparent !important; color: #f2f3f5 !important; border: 0 !important; }
-    .dcp-keep .cmt_textarea_label { color: #80848e !important; background: transparent !important; }
-    .dcp-keep .btn_white { background: #383a40 !important; border: 0 !important; color: #b5bac1 !important; border-radius: 8px !important; }
-    .dcp-keep .repley_add { background: #5865f2 !important; border: 0 !important; color: #fff !important; border-radius: 8px !important; }
-    .dcp-keep .btn_cmt_edit_cancel { background: #383a40 !important; border: 0 !important; color: #b5bac1 !important; border-radius: 8px !important; }
-    .dcp-keep .btn_cmt_edit_save { background: #5865f2 !important; border: 0 !important; color: #fff !important; border-radius: 8px !important; }
-    .dcp-keep .cmt_timer { color: #b5bac1 !important; }
+    .dcp-keep > .fl:has(.user_info_input.id), .dcp-keep > .fl:has(.user_info_input.dis) { display: none !important; }
+    .dcp-keep .user_info_input { background: var(--w-in) !important; border: 0 !important; border-radius: 8px !important; }
+    .dcp-keep .user_info_input * { color: var(--w-s) !important; background: transparent !important; border-color: var(--w-hov) !important; }
+    .dcp-keep .cmt_txt_cont { float: none !important; width: auto !important; margin: 0 !important; display: flex !important; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 6px 8px 6px 14px !important;
+      border: 0 !important; border-radius: 10px !important; background: var(--w-box) !important; box-sizing: border-box !important; }
+    .dcp-keep:has(> .fl .user_info_input:not(.id):not(.dis)) .cmt_txt_cont { margin-left: 128px !important; }
+    .dcp-keep .cmt_txt_cont:focus-within { box-shadow: inset 0 0 0 2px var(--w-ac); }
+    .dcp-keep .cmt_write { position: relative !important; flex: 1 1 220px; min-width: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; float: none !important; }
+    .dcp-keep textarea { display: block !important; width: 100% !important; height: 34px !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 7px 0 !important; border: 0 !important; outline: 0 !important;
+      background: transparent !important; color: var(--w-f) !important; font-size: 14.5px !important; line-height: 20px !important; resize: none !important; box-sizing: border-box !important; overflow-y: auto !important; }
+    .dcp-keep.dcp-typing textarea { height: 74px !important; }
+    .dcp-keep .cmt_textarea_label { display: block !important; position: absolute !important; left: 0 !important; right: 0 !important; top: 7px !important; height: 20px !important; margin: 0 !important; padding: 0 !important; background: transparent !important;
+      color: var(--w-d) !important; font-size: 13.5px !important; line-height: 20px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; pointer-events: none !important; }
+    .dcp-keep.dcp-typing .cmt_textarea_label { display: none !important; }
+    .dcp-keep .cmt_textarea_label br { display: none !important; }
+    .dcp-keep .cmt_cont_bottm { flex: 0 0 auto; display: flex !important; align-items: center; gap: 6px; width: auto !important; height: auto !important; margin: 0 0 0 auto !important; padding: 0 !important; float: none !important; }
+    .dcp-keep .dccon_guidebox { position: static !important; display: flex !important; align-items: center; gap: 2px; float: none !important; margin: 0 !important; }
+    .dcp-keep .cmt_cont_bottm .fr { float: none !important; display: flex !important; align-items: center; gap: 6px; margin: 0 !important; }
+    .dcp-keep .cmt_cont_bottm button { height: 32px !important; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important;
+      color: var(--w-s) !important; font-size: 13px !important; font-weight: 600 !important; line-height: 32px !important; letter-spacing: 0 !important; box-sizing: border-box !important; cursor: pointer; }
+    .dcp-keep .cmt_cont_bottm button:hover { background: var(--w-hov) !important; color: var(--w-f) !important; }
+    .dcp-keep .cmt_cont_bottm button .sp_img { display: none !important; }
+    .dcp-keep .cmt_cont_bottm :is(.repley_add, .btn_cmt_edit_save), .dcp-keep .cmt_cont_bottm :is(.repley_add, .btn_cmt_edit_save):hover { padding: 0 15px !important; background: var(--w-ac) !important; color: #fff !important; font-weight: 700 !important; }
+    .dcp-keep .cmt_cont_bottm .btn_cmt_edit_cancel { background: var(--w-hov) !important; }
+    .dcp-keep .cmt_timer { color: var(--w-s) !important; font-size: 12.5px !important; }
+  `;
+  const APP_WRITE_CSS = `
+    :root { --w-bg: #313338; --w-box: #383a40; --w-in: #1e1f22; --w-f: #f2f3f5; --w-s: #b5bac1; --w-d: #80848e; --w-hov: #404249; --w-ac: #5865f2; }` + APP_WRITE_BASE + `
     /* 디시콘 · 글자콘 창도 어둡게: 창을 통째로 뒤집고(흰 바탕 → 어두운 회색), 디시콘 그림 · 글자콘 미리보기 · 색 고르는 동그라미는 원래 색으로 되돌림 */
     #div_con, #div_txtcon { filter: invert(.9) hue-rotate(180deg) !important; border-radius: 10px !important; }
     #div_con img, #div_con video, #div_txtcon img, #div_txtcon video, #div_txtcon .coment_dccon_txt, #div_txtcon .btn_color, #div_con .btn_blue, #div_txtcon .btn_blue { filter: invert(1) contrast(1.25) hue-rotate(180deg) !important; }
   `;
+  const APP_WRITE_CSS_L = `
+    :root { --w-bg: #ffffff; --w-box: #e8eaed; --w-in: #ffffff; --w-f: #111214; --w-s: #4e5058; --w-d: #6d717a; --w-hov: #d4d7dc; --w-ac: #5865f2; }` + APP_WRITE_BASE;
 
   // 디시 추천 칸을 새 화면 색에 맞춤 (아래 줄의 실베추 · 펌 · 공유 · 스크랩 · 신고는 원래 화면에서)
   const APP_VOTE_CSS = `
@@ -1905,13 +1938,6 @@
   const APP_CDEL_CSS_L = `
     html, body { background: #fff !important; }
     .dcp-keep { background: #fff !important; min-height: 46px !important; float: none !important; text-align: left !important; }
-  `;
-  const APP_WRITE_CSS_L = `
-    html, body { background: #fff !important; }
-    .dcp-keep { background: #fff !important; padding: 0 !important; }
-    .dcp-keep > .fl { width: 118px !important; }
-    .dcp-keep > .fl * { max-width: 118px !important; }
-    .dcp-keep .cmt_txt_cont { margin-left: 128px !important; }
   `;
   // 글 아래 단추 줄(.recom_bottom_box)에서 디시 단추는 가리고, 디시가 그 줄에 띄우는 창만 제자리(위로 띄우지 않고)로 보이게 함.
   // 어두운 바탕에서는 그 창을 통째로 뒤집어 어둡게(그림 · 서비스 아이콘은 되돌림) — 디시 창마다 색 규칙을 따로 맞추지 않아도 됨.
@@ -2474,7 +2500,7 @@
           cms.append(more);
           if (cPages > at) more.click(); // 댓글을 다시 받았을 때(새 댓글이 달려 저절로 고쳐질 때 등) 펼쳐 둔 쪽까지 다시 이어 붙임
         }
-        if (fresh && dock.querySelector('iframe')) dock.scrollIntoView({ block: 'nearest' }); // 쓰는 중이면 방금 단 댓글 아래의 입력칸이 계속 보이게
+        if (fresh && dock.classList.contains('writing')) dock.scrollIntoView({ block: 'nearest' }); // 쓰는 중이면 방금 단 댓글 아래의 입력칸이 계속 보이게
       }, () => { if (appSel === no) cms.replaceChildren(el('div', 'msg', '댓글을 못 불러왔어요. 잠시 뒤에 위쪽 돌림 화살표를 눌러 보세요.')); });
     };
     loadComments(false);
@@ -2540,24 +2566,28 @@
     openReload = () => { if (appSel === no) loadComments(true); };
     reload.addEventListener('click', () => loadComments(true));
     // 쓰려고 할 때에만 디시 쓰기 칸을 불러옴 (읽기만 할 때는 가볍게). 입력칸에 마우스를 올리면 미리 불러 두어서 눌렀을 때 바로 뜨게 함.
-    let wf = null, wshown = false;
-    const wload = () => {
+    let wf = null, wshown = false; // wshown = 내가 쓰려고 한 적이 있음(자리 표시 칸을 눌렀거나 글 칸에 커서를 넣음)
+    const wload = (show) => {
       if (wf) return;
-      wf = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: () => wshown, keepInView: true });
+      wf = writeFrame(d.href, () => loadComments(true), { css: S.appLight ? APP_WRITE_CSS_L : APP_WRITE_CSS, focus: () => wshown, keepInView: () => wshown,
+        onTyping: (on) => { if (on) wshown = true; dock.classList.toggle('writing', on); }, // '쓰는 중'은 칸이 떠 있는 것만으로는 아님 — 글 칸에 커서 · 글이 있거나 디시콘 창이 열렸을 때
+        onReady: () => { if (show && ph.isConnected) { ph.remove(); wf.fr.hidden = false; } } }); // 준비되면 자리 표시 칸 대신 디시 쓰기 칸을 그 자리에
       wf.msg.hidden = wf.fr.hidden = true;
       dock.append(wf.msg, wf.fr);
     };
-    ph.addEventListener('mouseenter', wload);
+    ph.addEventListener('mouseenter', () => wload(false));
     ph.addEventListener('click', () => {
       const first = !wf;
-      wload();
+      wload(false);
       wshown = true;
-      dock.classList.add('writing'); // 여기서부터 '쓰는 중' (미리 불러 둔 것만으로는 아님)
+      dock.classList.add('writing'); // 여기서부터 '쓰는 중'
       ph.remove();
       wf.fr.hidden = false;
       if (first || wf.fr.style.height === '0px') wf.msg.hidden = !!wf.fr.contentDocument?.querySelector('.dcp-keep'); // 아직 불러오는 중이면 안내를 보임
       wf.focus();
     });
+    // 내가 연 글에는 디시 쓰기 칸을 바로 불러와 보여 줌 (누르지 않아도 됨 · 커서는 가져가지 않음). 글을 빠르게 넘길 때는 건너뛰려고 잠깐 뒤에, 자동으로 열린 글은 전처럼 누를 때.
+    if (S.wrAuto && !auto) setTimeout(() => { if (appSel === no && dock.isConnected) wload(true); }, 900);
   }
 
   // 디시 글쓰기 화면에서 위 · 아래 군더더기만 가림 (글쓰기 칸 자체는 건드리지 않음)
@@ -3369,7 +3399,7 @@
   // ---------------------------------------------------------------- 설정 창
   const COLORS = ['#5b6cff', '#3b4890', '#8a5cf6', '#ef5da8', '#12a594', '#f08c2e'];
   const ON = [[true, '켬'], [false, '끔']];
-  const APP_KEYS = new Set(['app', 'appLight', 'auto', 'sec', 'peek', 'peekSec', 'liveCmt', 'seen', 'pulse', 'freshMark', 'gifPlay', 'vidAuto', 'keys', 'liveOn', 'liveSide', 'dockFlow', 'follow', 'followSec', 'alarm', 'followVid']); // 새 화면에서 쓰이는 설정
+  const APP_KEYS = new Set(['app', 'appLight', 'auto', 'sec', 'peek', 'peekSec', 'liveCmt', 'seen', 'pulse', 'freshMark', 'gifPlay', 'vidAuto', 'keys', 'liveOn', 'liveSide', 'dockFlow', 'follow', 'followSec', 'alarm', 'followVid', 'wrAuto']); // 새 화면에서 쓰이는 설정
   const FORM = [
     ['#', '화면 방식'],
     ['글 목록 화면', 'app', [[true, '새 화면 (3단)'], [false, '디시 화면']], () => IS_LIST],
@@ -3389,6 +3419,7 @@
     ['새 글이 오면 위쪽에 내용 띄우기 (화면 분할)', 'peek', ON, () => IS_LIST && S.app && !S.follow],
     ['새 글 칸이 저절로 닫히는 시간', 'peekSec', [[10, '10초'], [20, '20초'], [30, '30초'], [0, '안 닫힘']], () => IS_LIST && S.app && S.peek && !S.follow],
     ['댓글 입력칸 자리', 'dockFlow', [[true, '댓글 바로 아래'], [false, '창 맨 아래 고정']], () => IS_LIST && S.app],
+    ['댓글 입력칸 바로 띄우기', 'wrAuto', [[true, '글을 열면 바로'], [false, '누르면 불러옴']], () => IS_LIST && S.app],
     ['새 글이 오면 자동으로 열기 (여러 개면 올라온 순서대로)', 'follow', ON, () => IS_LIST && S.app],
     ['자동으로 연 글을 보여 주는 시간', 'followSec', [[5, '5초'], [10, '10초'], [20, '20초'], [30, '30초']], () => IS_LIST && S.app && S.follow],
     ['움짤 · 디시 영상은 끝까지 본 뒤 넘기기', 'followVid', ON, () => IS_LIST && S.app && S.follow],
