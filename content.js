@@ -1808,7 +1808,8 @@
     .app.light .lh h1 .livebtn:hover { background: #23a55a; color: #fff; }
     .app.live { grid-template-columns: minmax(0, 1fr) auto var(--llw, clamp(330px, 23vw, 400px)); }
     .app.live .rail { display: none; }
-    .app.live .stage { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--b0); }
+    .app.live .stage { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+                       background: radial-gradient(110% 70% at 50% -10%, color-mix(in srgb, var(--a) 13%, transparent), transparent 62%), var(--b0); }
     .app.live .read { grid-column: 2; display: none; width: var(--lrw, clamp(380px, 28vw, 500px)); background: var(--b2); }
     .app.live.reading .read { display: flex; }
     .app.live .list { grid-column: 3; }
@@ -1834,7 +1835,10 @@
     .app.live .lmore:disabled { background: transparent; color: var(--d); cursor: default; }
     .app.live.lside .list { grid-column: 1; }
     .app.live.lside .stage { grid-column: 3; }
-    .app.live .lh { padding-bottom: 14px; border-bottom: 1px solid var(--ln); }
+    .app.live .lh { padding-bottom: 12px; border-bottom: 1px solid var(--ln); }
+    .app.live .lh h1 :is(.gfav, .ginf) { display: none; } /* 갤러리 이름이 잘리지 않게: 별 · 정보 단추는 보통 화면에서 */
+    .app.live .list { box-shadow: -1px 0 0 var(--ln2); }
+    .app.live.lside .list { box-shadow: 1px 0 0 var(--ln2); }
     .app.live :is(.srch, .tabs, .chipwrap, .pager) { display: none; }
     .app.live .lh h1 .livebtn { display: none; }
     .app.live .pulse { padding-top: 10px; }
@@ -1852,15 +1856,20 @@
     @media (prefers-reduced-motion: reduce) { .app.live .r.in { animation: none; } }
     .app.live .compose { position: absolute; top: 0; bottom: 0; right: 0; width: min(1040px, 74vw); z-index: 4; box-shadow: -24px 0 60px rgba(0, 0, 0, .45); }
     .app.live.lside .compose { right: auto; left: 0; box-shadow: 24px 0 60px rgba(0, 0, 0, .45); }
-    .app .sbar { flex: none; display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 10px 0 18px; }
-    .app .sbar .tag { flex: none; display: flex; align-items: center; gap: 9px; margin-right: 8px; font-size: 16px; font-weight: 800; letter-spacing: -.03em; }
-    .app .sbar .tag i { width: 8px; height: 8px; border-radius: 50%; background: #23a55a; box-shadow: 0 0 0 3px rgba(35, 165, 90, .18); }
+    .app .sbar { flex: none; display: flex; align-items: center; gap: 8px; height: 62px; padding: 0 16px 0 22px; }
+    .app .sbar .tag { flex: none; display: flex; align-items: center; gap: 8px; height: 30px; margin-right: 6px; padding: 0 13px 0 11px; border-radius: 15px; background: rgba(35, 165, 90, .16); color: #43d383; font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; }
+    .app.light .sbar .tag { color: #17804a; }
+    .app .sbar .tag i { width: 8px; height: 8px; border-radius: 50%; background: #23a55a; }
     .app .sbar form { flex: 1 1 320px; min-width: 0; max-width: 600px; display: flex; gap: 6px; }
-    .app .sbar input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 0; outline: 0; border-radius: 8px; background: var(--b1); color: var(--f1); font: inherit; font-size: 13.5px; }
+    .app .sbar input { flex: 1; min-width: 0; height: 38px; padding: 0 16px; border: 0; outline: 0; border-radius: 19px; background: var(--b1); color: var(--f1); font: inherit; font-size: 13.5px; }
     .app .sbar input::placeholder { color: var(--d); }
     .app .sbar input:focus { box-shadow: 0 0 0 2px var(--a); }
-    .app .sbar button { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px; border-radius: 8px; color: var(--s); font-size: 13px; font-weight: 700; white-space: nowrap; }
-    .app .sbar button:hover { background: var(--b1); color: var(--f0); }
+    .app .sbar button { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 17px; background: var(--b1); color: var(--s); font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .app .sbar button:hover { background: var(--b3); color: var(--f0); }
+    /* 영상을 틀어 둔 동안(.play)에는 긴 주소 칸을 접고 [주소 바꾸기]만 — 누르면(.edit) 주소 칸이 다시 나옴 */
+    .app .sbar button.chg { display: none; }
+    .app .stage.play:not(.edit) .sbar form { display: none; }
+    .app .stage.play:not(.edit) .sbar button.chg { display: flex; }
     .app .sbar button .ic { width: 16px; height: 16px; }
     .app .sbar .go, .app .sbar .go:hover { background: var(--a); color: #fff; }
     .app .sbar .go:hover { filter: brightness(1.12); }
@@ -1871,11 +1880,12 @@
     .app .rh .top .fw { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--p1b); color: var(--p1f); font-size: 12px; font-weight: 700; }
     .app .rh .top .fw[hidden] { display: none; }
     .app .rh .top .fw.off { background: var(--b3); color: var(--s); }
-    .app .screen { flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; container-type: size; background: #000; }
-    .app .screen .vid { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
+    .app .screen { flex: 1; min-height: 0; margin: 2px 22px 22px; display: grid; place-items: center; container-type: size; } /* 검은 통 없이, 바탕 위에 영상만 둥근 카드로 */
+    .app .screen .vid { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 26px 64px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .07); }
+    .app.light .screen .vid { box-shadow: 0 22px 54px rgba(30, 35, 80, .28), 0 0 0 1px rgba(0, 0, 0, .06); }
     .app .screen .vid :is(iframe, video) { display: block; width: 100%; height: 100%; border: 0; background: #000; }
-    .app .screen .hint { max-width: 520px; padding: 24px; text-align: center; color: #b5bac1; }
-    .app .screen .hint b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.03em; color: #f2f3f5; }
+    .app .screen .hint { max-width: 520px; padding: 34px 32px; border-radius: 18px; background: var(--b1); text-align: center; color: var(--s); box-shadow: 0 0 0 1px var(--ln2); }
+    .app .screen .hint b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.03em; color: var(--f0); }
     .app .screen .hint p { margin: 10px 0 0; font-size: 14.5px; line-height: 1.7; }
     .app .screen .hint em { display: block; margin-top: 14px; font-style: normal; font-size: 14px; font-weight: 700; color: #f0b232; }
     .app .screen .hint em[hidden] { display: none; }
@@ -3491,14 +3501,16 @@
     appEl.classList.toggle('lside', on && S.liveSide === 'left');
     stage.querySelector('.side span:last-child').textContent = S.liveSide === 'left' ? '글 칸 오른쪽으로' : '글 칸 왼쪽으로';
     drawFollow();
-    if (!on) { screen.replaceChildren(); liveNow = ''; return; } // 끄면 영상도 멈춤
+    if (!on) { screen.replaceChildren(); liveNow = ''; stage.classList.remove('play', 'edit'); return; } // 끄면 영상도 멈춤
     const it = S.liveUrl ? liveSrc(S.liveUrl) : null;
     if (!it) {
       liveNow = '';
+      stage.classList.remove('play', 'edit');
       if (!screen.querySelector('.hint')) screen.replaceChildren(liveHint(''));
       if (focus) setTimeout(() => inp.focus(), 0);
       return;
     }
+    stage.classList.add('play'); // 틀어 둔 영상이 있음 → 주소 칸은 접어 둠
     if (liveNow === S.liveUrl && screen.querySelector('.vid')) return;
     let media;
     if (it.kind === 'video') { media = el('video'); media.controls = true; media.autoplay = true; media.src = it.src; }
@@ -3514,6 +3526,7 @@
     const vid = el('div', 'vid');
     vid.append(media);
     screen.replaceChildren(vid);
+    stage.classList.remove('edit');
     liveNow = S.liveUrl;
     inp.value = S.liveUrl;
   }
@@ -3926,9 +3939,20 @@
     url.autocomplete = 'off';
     go.type = 'submit';
     form.append(url, go);
-    form.addEventListener('submit', (e) => { e.preventDefault(); playLive(url.value); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (playLive(url.value)) stage.classList.remove('edit'); });
+    url.addEventListener('keydown', (e) => { // 주소를 바꾸려다 그만둘 때: Esc 로 다시 접음 (틀어 둔 영상이 있을 때)
+      if (e.key !== 'Escape' || !stage.classList.contains('play')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      url.value = S.liveUrl || '';
+      stage.classList.remove('edit');
+    });
+    form.addEventListener('focusout', (e) => { // 주소를 안 고치고 딴 데를 누르면 저절로 접힘 (고치던 글자가 있으면 그대로 둠)
+      if (form.contains(e.relatedTarget) || !stage.classList.contains('play')) return;
+      if (url.value.trim() === (S.liveUrl || '')) stage.classList.remove('edit');
+    });
     const sb = (cls, icon, text, tip, fn) => { const b = el('button', cls); b.type = 'button'; b.title = tip; b.append(svgEl(icon), el('span', null, text)); b.addEventListener('click', fn); return b; };
-    sbar.append(tag, form, el('span', 'sp'),
+    sbar.append(tag, form, sb('chg', 'pen', '주소 바꾸기', '다른 영상 주소 넣기', () => { stage.classList.add('edit'); url.focus(); url.select(); }), el('span', 'sp'),
       sb('fol', 'next', '자동 열기', '새 글이 오면 자동으로 열기', () => change('follow', !S.follow)),
       sb('side', 'swap', '', '글 칸을 반대쪽으로 옮기기', () => change('liveSide', S.liveSide === 'left' ? 'right' : 'left')),
       sb('', 'gear', '설정', '설정', () => panel.classList.toggle('show')),
