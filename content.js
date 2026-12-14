@@ -1323,6 +1323,26 @@
       zoom: var(--dcp-pop-zoom, 1); top: calc(var(--dcp-pop-top, 120px) / var(--dcp-pop-zoom, 1)) !important; }`;
 
   // 글 화면을 작은 칸에 불러와 디시의 쓰기 칸만 보이게 한 것을 돌려줌. onPosted = 댓글이 등록됐을 때 부를 것.
+  // 댓글 입력창 단추에 넣는 작은 그림 (디시콘 = 접힌 스티커 + 웃는 얼굴 · 글자콘 = 접힌 스티커 + '가' · 등록 = 종이비행기). 그림 파일 없이 그 자리에 직접 그림
+  const WICON = {
+    sticker: '<path d="M14.5 20.5H7A3.5 3.5 0 013.5 17V7A3.5 3.5 0 017 3.5h10A3.5 3.5 0 0120.5 7v7.5z"/><path d="M20.5 14.5h-3a3 3 0 00-3 3v3"/><path d="M9 9.4v.9M14.4 9.4v.9"/><path d="M8.4 13.3c.8 1.4 2 2.1 3.4 2.1.9 0 1.7-.3 2.3-.8"/>',
+    txt: '<path d="M14.5 20.5H7A3.5 3.5 0 013.5 17V7A3.5 3.5 0 017 3.5h10A3.5 3.5 0 0120.5 7v7.5z"/><path d="M20.5 14.5h-3a3 3 0 00-3 3v3"/><text x="10.6" y="14.9" text-anchor="middle">가</text>',
+    send: '<path d="M3.4 20.4l17.45-7.48a1 1 0 000-1.84L3.4 3.6a.993.993 0 00-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/>',
+  };
+  const WICON_AT = [['.cmt_cont_bottm > .dccon_guidebox > .tx_dccon', 'sticker', '디시콘'], ['.cmt_cont_bottm > .dccon_guidebox > .tx_txtcon', 'txt', '글자콘'], ['.cmt_cont_bottm > .fr > .repley_add', 'send', '등록']];
+  function writeIcons(doc, target) { // 쓰기 칸의 자기 단추에만 (창 안 단추는 건드리지 않음) · 이미 넣었으면 넘김
+    for (const [q, name, tip] of WICON_AT) {
+      const b = target.querySelector(q);
+      if (!b || b.querySelector(':scope > svg.dcp-wi')) continue;
+      const s = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('viewBox', '0 0 24 24');
+      s.setAttribute('class', 'dcp-wi dcp-wi-' + name);
+      s.setAttribute('aria-hidden', 'true');
+      s.innerHTML = WICON[name]; // 위에 적어 둔 그림 글자만 (바깥 내용 아님)
+      b.prepend(s);
+      if (!b.getAttribute('title')) b.setAttribute('title', tip);
+    }
+  }
   function writeFrame(href, onPosted, opt) {
     opt = opt || {};
     const msg = el('div', 'dcp-in-msg', opt.loading || '디시 댓글 쓰기 칸 불러오는 중');
@@ -1360,6 +1380,7 @@
       st.textContent = CROP_CSS + (opt.css || '');
       doc.head.append(st);
       target.classList.add('dcp-keep');
+      try { if (target.matches('.cmt_write_box, .cmt_edit')) writeIcons(doc, target); } catch (e) { /* 못 넣으면 글자 모양 아이콘이 그대로 보임 */ }
       const base = doc.createElement('base'); // 칸 안에서 누른 링크는 바깥 화면에서 열리게
       base.target = opt.target || '_top';
       doc.head.append(base);
@@ -1637,6 +1658,9 @@
     pic: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3.5 3 2.5-2 4 3.5"/></svg>',
     fold: '<svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5L12 5.5l6 6"/></svg>',
+    sticker: '<svg viewBox="0 0 24 24"><path d="M14.5 20.5H7A3.5 3.5 0 013.5 17V7A3.5 3.5 0 017 3.5h10A3.5 3.5 0 0120.5 7v7.5z"/><path d="M20.5 14.5h-3a3 3 0 00-3 3v3"/><path d="M9 9.4v.9M14.4 9.4v.9"/><path d="M8.4 13.3c.8 1.4 2 2.1 3.4 2.1.9 0 1.7-.3 2.3-.8"/></svg>',
+    txtcon: '<svg viewBox="0 0 24 24"><path d="M14.5 20.5H7A3.5 3.5 0 013.5 17V7A3.5 3.5 0 017 3.5h10A3.5 3.5 0 0120.5 7v7.5z"/><path d="M20.5 14.5h-3a3 3 0 00-3 3v3"/><text x="10.6" y="14.9" text-anchor="middle">가</text></svg>',
+    send: '<svg viewBox="0 0 24 24"><path class="fl" d="M3.4 20.4l17.45-7.48a1 1 0 000-1.84L3.4 3.6a.993.993 0 00-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>',
     talk: '<svg viewBox="0 0 24 24"><path d="M5 6.5h14a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5h-6l-4 3v-3H5A1.5 1.5 0 013.5 16V8A1.5 1.5 0 015 6.5z"/></svg>',
     smile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 007 0"/><path d="M9 9.5v.5M15 9.5v.5"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8L12 3.8z"/></svg>',
@@ -2107,9 +2131,12 @@
     .app.light .write { background: #fff; box-shadow: 0 4px 14px rgba(20, 24, 60, .10), inset 0 0 0 1px rgba(0, 0, 0, .11); }
     .app .write:hover { box-shadow: 0 6px 20px rgba(88, 101, 242, .28), inset 0 0 0 2px var(--a); }
     .app .write span:first-child { margin-right: auto; }
-    .app .write .ic { width: 20px; height: 20px; margin-right: 6px; color: var(--s); }
-    .app .write b { width: 38px; height: 38px; border-radius: 50%; background: var(--b4); color: var(--s); font-size: 0; display: grid; place-items: center; }
-    .app .write b::before { content: "↑"; font: 700 20px "Segoe UI", sans-serif; }
+    .app .write .ic { width: 23px; height: 23px; margin: 0 7px; color: var(--s); }
+    .app .write .ic svg { stroke-width: 1.65; overflow: visible; }
+    .app .write .ic svg text { fill: currentColor; stroke: none; font: 800 9.6px "Malgun Gothic", "맑은 고딕", sans-serif; }
+    .app .write b { width: 38px; height: 38px; margin-left: 6px; border-radius: 50%; background: var(--b4); color: var(--s); font-size: 0; display: grid; place-items: center; }
+    .app .write b .ic { width: 19px; height: 19px; margin: 0 0 0 1px; color: inherit; }
+    .app .write b .ic svg .fl { fill: currentColor; stroke: none; }
     .app .dock .dcp-in-msg { padding: 12px 4px; color: var(--d); font-size: 13.5px; }
     .app .dock .dcp-in-msg[hidden] { display: none; }
     .app .dock iframe { display: block; width: 100%; border: 0; background: var(--b2); }
@@ -2290,12 +2317,19 @@
     .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; width: 38px !important; height: 38px !important; padding: 0 !important; border-radius: 19px !important; font-size: 0 !important; line-height: 1 !important; }
     .dcp-keep.dcp-typing .cmt_cont_bottm > .dccon_guidebox > button { width: auto !important; padding: 0 13px 0 10px !important; background: var(--w-chip) !important; font-size: 12.5px !important; font-weight: 700 !important; }
     .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button:hover { background: var(--w-hov) !important; }
-    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button.tx_dccon::before { content: "☺"; font-family: "Segoe UI Symbol", sans-serif; font-size: 21px; font-weight: 400; line-height: 1; }
-    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button.tx_txtcon::before { content: "가"; display: inline-grid; place-items: center; width: 19px; height: 19px; box-sizing: border-box; border: 1.8px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1; }
-    .dcp-keep .cmt_cont_bottm > .fr > .repley_add, .dcp-keep .cmt_cont_bottm > .fr > .repley_add:hover { display: inline-grid !important; place-items: center; width: 38px !important; height: 38px !important; padding: 0 !important; border-radius: 50% !important; background: var(--w-hov) !important; color: var(--w-s) !important; font-size: 0 !important; line-height: 1 !important; }
-    .dcp-keep .cmt_cont_bottm > .fr > .repley_add:hover, .dcp-keep.dcp-typing .cmt_cont_bottm > .fr > .repley_add { background: var(--w-ac) !important; color: #fff !important; }
-    .dcp-keep.dcp-typing .cmt_cont_bottm > .fr > .repley_add { box-shadow: 0 4px 14px var(--w-glow); }
-    .dcp-keep .cmt_cont_bottm > .fr > .repley_add::before { content: "↑"; font-family: "Segoe UI", sans-serif; font-size: 20px; font-weight: 700; }
+    .dcp-keep svg.dcp-wi { flex: none; display: block; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+    .dcp-keep svg.dcp-wi text { fill: currentColor; stroke: none; font: 800 9.6px "Malgun Gothic", "맑은 고딕", sans-serif; }
+    .dcp-keep svg.dcp-wi-send { width: 19px; height: 19px; fill: currentColor; stroke: none; transform: translateX(1px); }
+    .dcp-keep.dcp-typing .cmt_cont_bottm > .dccon_guidebox > button > svg.dcp-wi { width: 20px; height: 20px; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button.tx_dccon:not(:has(> svg.dcp-wi))::before { content: "☺"; font-family: "Segoe UI Symbol", sans-serif; font-size: 21px; font-weight: 400; line-height: 1; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button.tx_txtcon:not(:has(> svg.dcp-wi))::before { content: "가"; display: inline-grid; place-items: center; width: 19px; height: 19px; box-sizing: border-box; border: 1.8px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1; }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add, .dcp-keep .cmt_cont_bottm > .fr > .repley_add:hover { display: inline-flex !important; align-items: center; justify-content: center; width: 38px !important; height: 38px !important; padding: 0 !important; border-radius: 50% !important; background: var(--w-hov) !important; color: var(--w-s) !important; font-size: 0 !important; line-height: 1 !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add:hover, .dcp-keep.dcp-typing .cmt_cont_bottm > .fr > .repley_add { background: var(--w-ac) linear-gradient(140deg, #7a84ff, rgba(122, 132, 255, 0) 62%) !important; color: #fff !important; } /* 바탕색 위에 옅은 빛 (그림이 안 그려져도 색은 남음) */
+    .dcp-keep.dcp-typing .cmt_cont_bottm > .fr > .repley_add { box-shadow: 0 4px 14px var(--w-glow), inset 0 1px 0 rgba(255, 255, 255, .22); }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add:active { transform: scale(.94); }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button { color: var(--w-s) !important; transition: background .12s ease, color .12s ease; }
+    .dcp-keep .cmt_cont_bottm > .dccon_guidebox > button:hover { color: var(--w-f) !important; }
+    .dcp-keep .cmt_cont_bottm > .fr > .repley_add:not(:has(> svg.dcp-wi))::before { content: "↑"; font-family: "Segoe UI", sans-serif; font-size: 20px; font-weight: 700; }
     .dcp-keep .cmt_cont_bottm > .fr > :is(.btn_cmt_edit_save, .btn_cmt_edit_cancel) { height: 36px !important; padding: 0 16px !important; border-radius: 18px !important; }
   `;
   const APP_WRITE_CSS = `
@@ -2956,7 +2990,9 @@
 
     const dock = el('div', 'dock'), ph = el('button', 'write');
     ph.type = 'button';
-    ph.append(el('span', null, '댓글 쓰기'), svgEl('smile'), el('b', null, '쓰기'));
+    const phGo = el('b');
+    phGo.append(svgEl('send'));
+    ph.append(el('span', null, '댓글 쓰기'), svgEl('sticker'), svgEl('txtcon'), phGo);
     dock.append(ph);
     if (S.dockFlow) { scroll.append(dock); appEl.querySelector('.read .main').replaceChildren(rh, scroll); } // 입력칸이 댓글 끝에 붙어 따라다님 (댓글이 없으면 글 바로 밑)
     else appEl.querySelector('.read .main').replaceChildren(rh, scroll, dock);
