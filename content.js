@@ -1160,7 +1160,7 @@
         new win.MutationObserver(() => {
           if (fired || target.isConnected || !fr.isConnected) return;
           fired = true;
-          setTimeout(() => { if (fr.isConnected) onPosted(); }, 300);
+          setTimeout(() => { if (fr.isConnected) onPosted(); }, 100);
         }).observe(doc.body, { subtree: true, childList: true });
       }
       // 댓글이 등록되면 디시가 자기 댓글 목록을 바꿈 → 댓글 개수가 달라졌을 때 알려 줌
@@ -1171,7 +1171,7 @@
         let last = count(), t = 0;
         new win.MutationObserver(() => {
           clearTimeout(t);
-          t = setTimeout(() => { const n = count(); if (n !== last && fr.isConnected) { last = n; onPosted(); } }, 500);
+          t = setTimeout(() => { const n = count(); if (n !== last && fr.isConnected) { last = n; onPosted(); } }, 120); // 디시가 자기 목록을 다 고친 직후에 바로 (전에는 0.5초를 더 기다렸음)
         }).observe(dcList, { subtree: true, childList: true });
       }
       } // ready
@@ -1709,6 +1709,8 @@
     .app .alm { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border-radius: 12px; background: var(--b0); box-shadow: 0 12px 32px rgba(0, 0, 0, .45), 0 0 0 1px var(--ln); animation: dcp-in .25s ease-out; }
     .app .alm > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--a); }
     .app .alm .tx { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--f1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+    .app .alm .acol { flex: 1; min-width: 0; }
+    .app .alm .acv { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--b4); font-size: 13px; font-weight: 500; line-height: 1.45; color: var(--s); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
     .app .alm .go { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--a); color: #fff; font-size: 12.5px; font-weight: 700; }
     .app .alm .x { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--d); }
     .app .alm .x:hover { background: var(--b3); color: var(--f0); }
@@ -2748,6 +2750,35 @@
       else openCompose(u.href, 'view', '');
     } else window.open(u.href, '_blank', 'noopener');
   }
+  const memoText = (memo) => { // 댓글 내용(디시가 준 글자)을 한 줄 글자로: 디시콘 · 그림 · 음성은 글자로 바꿈
+    const d = new DOMParser().parseFromString('<div>' + String(memo || '') + '</div>', 'text/html');
+    d.querySelectorAll('script, style').forEach((n) => n.remove());
+    d.querySelectorAll('img, video').forEach((n) => n.replaceWith(/dccon/i.test(n.outerHTML) ? '[디시콘]' : '[그림]'));
+    d.querySelectorAll('iframe, audio').forEach((n) => n.replaceWith('[음성 댓글]'));
+    d.querySelectorAll('br').forEach((n) => n.replaceWith(' '));
+    return d.body.textContent.replace(/\s+/g, ' ').trim();
+  };
+  const alarmTarget = (href) => { // 알림 주소에서 글 · 댓글 번호를 읽음 (같은 디시 주소의 글 화면이고 댓글 번호 fcno 가 있을 때만)
+    let u = null;
+    try { u = new URL(href, location.href); } catch (e) { return null; }
+    if (u.origin !== location.origin || !/\/board\/view/.test(u.pathname)) return null;
+    const id = u.searchParams.get('id') || '', no = u.searchParams.get('no') || '', fc = u.searchParams.get('fcno') || '', fp = u.searchParams.get('fpno') || '';
+    if (!/^[\w-]{1,60}$/.test(id) || !/^\d{1,12}$/.test(no) || !/^\d{1,14}$/.test(fc)) return null;
+    return { id, no, fc, fp: /^-?\d{1,14}$/.test(fp) ? fp : '', type: u.pathname.startsWith('/mgallery') ? 'M' : u.pathname.startsWith('/mini') ? 'MI' : u.pathname.startsWith('/person') ? 'PR' : 'G' };
+  };
+  async function fetchAlarmComment(w) { // 그 댓글이 든 쪽을 받아 그 댓글의 글자만 돌려줌 (못 받으면 빈 글자 — 알림 글만 보이면 됨)
+    try {
+      const body = new URLSearchParams({ id: w.id, no: w.no, cmt_id: w.id, cmt_no: w.no, focus_cno: w.fc, focus_pno: w.fp, e_s_n_o: token, comment_page: 1, sort: '', prevCnt: '', board_type: '', _GALLTYPE_: w.type });
+      const r = await fetch(location.origin + '/board/comment/', { method: 'POST', credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body });
+      if (!r.ok) return '';
+      const t = await r.text(), j = t ? JSON.parse(t) : {};
+      const c = (j.comments || []).find((x) => x && String(x.no) === w.fc);
+      if (!c) return '';
+      const text = memoText(c.memo);
+      return dcBlocked({ text, nick: c.name, ip: c.ip, uid: c.user_id }) ? '' : text; // 디시에서 차단해 둔 사람 · 낱말이면 보여 주지 않음
+    } catch (e) { return ''; }
+  }
   function showAlarm(text, href, li) {
     let stack = appEl.querySelector('.alarms');
     if (!stack) { stack = el('div', 'alarms'); appEl.append(stack); }
@@ -2758,11 +2789,21 @@
     const dismiss = () => { box.remove(); try { li.querySelector('.removeAlarm')?.click(); } catch (e) { /* 디시 쪽 줄이 이미 없어졌으면 넘어감 */ } }; // 디시 알림 목록에서도 지움
     go.addEventListener('click', () => { dismiss(); openAlarm(href); });
     x.addEventListener('click', dismiss);
-    box.append(el('i'), el('div', 'tx', text));
+    const col = el('div', 'acol');
+    col.append(el('div', 'tx', text));
+    box.append(el('i'), col);
     if (href) box.append(go);
     box.append(x);
     stack.append(box);
     while (stack.children.length > 4) stack.firstElementChild.remove(); // 한꺼번에 많이 오면 최근 4개만
+    // 댓글 알림이면 그 댓글이 무슨 내용인지 미리 보여 줌 (알림 주소에 적힌 댓글 번호로 그 글의 댓글을 한 번 받아 옴 — 다른 댓글 받기와 같은 줄에 서서 차례로)
+    const want = alarmTarget(href);
+    if (want) new Promise((ok, fail) => { queue.push({ no: 'a' + want.no + '-' + want.fc, run: () => fetchAlarmComment(want), ok, fail }); pump(); }).then((t) => {
+      if (!t || !box.isConnected) return;
+      const v = el('div', 'acv', t.length > 160 ? t.slice(0, 160) + '…' : t);
+      v.title = t.slice(0, 400);
+      col.append(v);
+    }, () => { /* 못 받아 오면 알림 글만 */ });
   }
   function scanAlarms() {
     if (!appEl || !S.alarm) return;
