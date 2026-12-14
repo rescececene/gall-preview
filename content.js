@@ -25,6 +25,9 @@
   const S = { ...DEF };
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
   const save = () => { try { if (store) store.set({ dcp: { ...S } }); } catch (e) { /* 확장이 새 판으로 바뀐 직후의 옛 화면 */ } };
+  const NARROW_W = 1180;        // 이보다 좁은 창에서는 새 화면의 왼쪽 갤러리 칸을 저절로 접음 (읽기 창이 너무 좁아지지 않게)
+  let railNarrowOpen = false;   // 좁은 창에서 내가 화살표로 펼쳐 둔 상태 (창이 넓어졌다 다시 좁아지면 처음으로)
+  const railSlim = () => (innerWidth < NARROW_W ? !railNarrowOpen : !S.rail);
 
   // ---------------------------------------------------------------- 작은 도구
   const el = (tag, cls, text) => {
@@ -136,6 +139,7 @@
   const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'TR', 'TABLE', 'SECTION', 'ARTICLE', 'PRE']);
 
   const isMovie = (u) => /\/board\/movie\//.test(u || '') && (DC_HOST.test(u || '') || sameSite(u || '')); // 디시 영상 플레이어 주소
+  const POLL_OK = (u) => /^(https:)?\/\/([a-z0-9-]+\.)*dcinside\.(com|co\.kr)\//i.test(u || ''); // 투표 틀은 디시 서버 주소(https)일 때만
   const VID_OK = (u) => /^(https?:)?\/\/(www\.)?youtube(-nocookie)?\.com\/embed\/[\w-]{6,}/i.test(u || '') || isMovie(u);
   // 디시 영상 플레이어는 자기 높이를 바깥 글 화면의 틀(id=movieIcon번호)에 맞춰 넣는데, 여기에는 그 틀이 없어서 아래쪽(조작 줄 · 설명)이 잘렸음
   // → 플레이어가 다 뜨면 직접 높이를 재서 칸을 맞추고, 플레이어가 커지거나 줄면 따라감. (같은 디시 주소일 때만 잴 수 있음 — 못 재면 16:9 그대로)
@@ -436,6 +440,17 @@
         if (tag === 'IFRAME' || tag === 'EMBED' || tag === 'OBJECT') {
           // 영상은 바로 틀지 않고 '영상 보기' 버튼으로 둠 → 누를 때에만 그 자리에 불러옴 (유튜브 · 디시 영상 주소만)
           const u = n.getAttribute('src') || n.getAttribute('data-src') || n.getAttribute('data') || '';
+          if (tag === 'IFRAME' && (/(^|\s)dc-ai-poll(\s|$)/.test(n.getAttribute('class') || '') || n.getAttribute('name') === 'pollIcon')) {
+            // 글 속 투표(디시 ai_poll.js 의 틀): 자리만 표시해 두고, 읽기 창에서 열 때 그 자리에 디시 투표 틀을 불러옴 (미리보기 · 새 글 칸에서는 글자만)
+            const ph = el('div', 'dcp-poll', '[투표]');
+            if (POLL_OK(u) && !target.querySelector('.dcp-poll[data-src]')) {
+              ph.dataset.src = httpsOf(u);
+              const ph0 = parseInt(n.getAttribute('height') || '', 10);
+              if (ph0 > 0) ph.dataset.h = String(Math.min(1200, ph0));
+            }
+            into.append(ph);
+            continue;
+          }
           if (VID_OK(u) && ++vids <= 4) {
             const b = el('button', 'dcp-vidbtn', '▶ 영상 보기');
             b.type = 'button';
@@ -463,11 +478,14 @@
     if (!target.childNodes.length) target.append(el('div', 'dcp-more', '글자 · 짤이 없는 글이에요'));
   }
 
-  async function fetchPost(url) {
+  async function fetchView(url) { // 글 화면을 한 번 받아 옴
     if (!sameSite(url)) { const e = new Error('other site'); e.soft = true; throw e; }
     const r = await fetch(url, { credentials: 'same-origin' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+    return new DOMParser().parseFromString(await r.text(), 'text/html');
+  }
+  async function fetchPost(url) { return postFromDoc(await fetchView(url)); }
+  function postFromDoc(doc) {
     const src = doc.querySelector('.write_div') || doc.querySelector('.writing_view_box');
     if (!src) { const e = new Error('no body'); e.soft = true; throw e; }
     const box = el('div');
@@ -481,6 +499,71 @@
     if ([...doc.querySelectorAll('.useradmin_btnbox')].some((b) => !b.closest('.view_comment, .comment_wrap, .comment_box'))) box.dataset.mng = '1'; // 매니저에게만 내려오는 글 관리 단추 칸
     if (doc.querySelector('#minor_manager_checkbox-tmpl, #minor_manager_commment_buttons-tmpl')) box.dataset.mngc = '1';                          // 매니저에게만 내려오는 댓글 관리 틀
     return box;
+  }
+
+  // 글 속 투표 틀: 높이는 디시 투표 틀이 알려 주는 대로 맞춤 (디시 ai_poll.js 와 같은 약속 — 'dcvote:height' · 최대 1200px · 보낸 창과 주소가 그 틀과 같을 때만)
+  const pollFrames = new Set();
+  addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.type !== 'dcvote:height') return;
+    for (const f of [...pollFrames]) {
+      if (!f.isConnected) { pollFrames.delete(f); continue; }
+      let o = '';
+      try { o = new URL(f.src).origin; } catch (err) { o = ''; }
+      if (f.contentWindow !== e.source || o !== e.origin) continue;
+      f.style.height = Math.max(0, Math.min(1200, d.height | 0)) + 'px';
+    }
+  });
+  function mountPolls(body, openDc) {
+    for (const ph of body.querySelectorAll('.dcp-poll[data-src]')) {
+      if (!POLL_OK(ph.dataset.src)) continue;
+      const box = el('div', 'dcp-pollbox'), f = el('iframe'), note = el('div', 'dcp-pollnote', '투표가 안 보이면'), go = el('button', null, '디시 화면에서 열기');
+      f.src = ph.dataset.src;
+      f.title = '디시 투표';
+      f.style.height = (parseInt(ph.dataset.h || '', 10) || 320) + 'px';
+      go.type = 'button';
+      go.addEventListener('click', openDc);
+      note.append(go);
+      box.append(f, note);
+      pollFrames.add(f);
+      ph.replaceWith(box);
+    }
+  }
+
+  // 목록에 없는 글(알림으로 온 옛 글 등)을 읽기 창에 띄울 때 쓰는 줄: 그 글 화면의 머리(제목 · 글쓴이 · 시각 · 조회 · 추천 · 댓글 수)를 목록 줄과 같은 꼴로 옮겨 적음
+  const extraRows = new Map();
+  let focusCno = ''; // 다음에 여는 글에서 찾아가 표시할 댓글 번호 (알림으로 온 댓글)
+  function rowFromView(doc, no, href) {
+    const head = doc.querySelector('.gallview_head'), subj = head && head.querySelector('.title_subject');
+    if (!subj) return null;
+    const tx = (q) => (head.querySelector(q)?.textContent || '').trim();
+    const num = (q) => (tx(q).match(/\d[\d,]*/) || [''])[0];
+    const tr = document.createElement('tr');
+    tr.className = 'ub-content us-post';
+    tr.dataset.no = no;
+    tr.dataset.type = 'icon_txt';
+    const td = (cls, text) => { const c = document.createElement('td'); c.className = cls; if (text != null) c.textContent = text; tr.append(c); return c; };
+    td('gall_num', no);
+    td('gall_subject', tx('.title_headtext').replace(/^\[|\]$/g, ''));
+    const tit = td('gall_tit ub-word'), a = document.createElement('a');
+    a.href = href;
+    a.textContent = subj.textContent.trim();
+    tit.append(a);
+    const cn = num('.gall_comment').replace(/,/g, '');
+    if (+cn > 0) { const rb = document.createElement('a'), rn = document.createElement('span'); rb.className = 'reply_numbox'; rn.className = 'reply_num'; rn.textContent = '[' + cn + ']'; rb.append(rn); tit.append(rb); }
+    const w0 = head.querySelector('.gall_writer'), w = td('gall_writer ub-writer');
+    if (w0) {
+      w.dataset.nick = w0.dataset.nick || '';
+      w.dataset.uid = w0.dataset.uid || '';
+      w.dataset.ip = w0.dataset.ip || '';
+      const ic = w0.querySelector('.writer_nikcon img');
+      if (ic) { const k = document.createElement('a'), g = document.createElement('img'); k.className = 'writer_nikcon'; g.setAttribute('src', ic.getAttribute('src') || ''); k.append(g); w.append(k); } // 고정닉 · 반고정닉 표시
+    }
+    const dt = head.querySelector('.gall_date'), dc = td('gall_date', (dt?.textContent || '').trim());
+    if (dt) dc.title = dt.getAttribute('title') || dt.textContent.trim();
+    td('gall_count', num('.gall_count'));
+    td('gall_recommend', num('.gall_reply_num'));
+    return tr;
   }
 
   const postCache = new Map(); // 글 번호 -> { at, node } 또는 { promise }
@@ -519,34 +602,115 @@
   const sameSite = (href) => { try { return new URL(href, location.href).origin === location.origin; } catch (e) { return false; } };
 
   // ---------------------------------------------------------------- 댓글 그리기
+  // 글자콘: 디시가 댓글에 내려 주는 색 칸(.coment_dccon_txt > .txtcon_txt)을 디시와 같은 모양(100×100 · 둥근 모서리 · 굵은 글씨)으로 그림.
+  // 글자 크기도 디시(txtcon_view.js)와 같은 차례로 칸에 맞춤: 16~72px 중 들어가는 가장 큰 크기 → 안 들어가면 글자 단위로 꺾고 → 그래도 넘치면 10px 까지.
+  const TC_CSS = `
+    .dcp-tc { display: inline-flex; justify-content: center; align-items: center; vertical-align: top; width: 100px; height: 100px; margin: 4px 0 1px; padding: 10px 11px;
+              border-radius: 10px; overflow: hidden; box-sizing: border-box; white-space: normal; cursor: default; }
+    .dcp-tct { font: 700 16px "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif; line-height: calc(1em + 4px); letter-spacing: -0.045em; text-align: center;
+               white-space: pre-line; word-break: keep-all; overflow-wrap: normal; transform: translateY(-0.05em); }
+    .dcp-tc2 { display: inline-flex; vertical-align: top; margin: 4px 0 1px; border-radius: 10px; overflow: hidden; }
+    .dcp-tci { display: block; flex: none; width: 100px; height: 100px; overflow: hidden; }
+    .dcp-tci .dcp-tc { margin: 0; border-radius: 0; }
+    .dcp-tci img.dcp-con { display: block !important; width: 100px !important; height: 100px !important; margin: 0 !important; border-radius: 0 !important; }
+  `;
+  const tcClusters = (t) => { try { return [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(t)].map((x) => x.segment); } catch (e) { return Array.from(t); } };
+  const tcWrap = (text) => String(text).replace(/\r\n|\r/g, '\n').split('\n').map((ln) => { // 한 줄 5자까지 (디시 TXTCON_MAX_LINE_LEN)
+    const c = tcClusters(ln);
+    if (c.length <= 5) return ln;
+    const out = [];
+    for (let j = 0; j < c.length; j += 5) out.push(c.slice(j, j + 5).join(''));
+    return out.join('\n');
+  }).join('\n');
+  const tcFit = (box) => { // 칸이 화면에 놓인 뒤에 잼 (안 놓였으면 false → 놓일 때 다시)
+    const t = box.firstElementChild, m = t && t.firstElementChild;
+    if (!m || !box.clientWidth) return false;
+    const cs = getComputedStyle(box);
+    const aw = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ah = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const set = (px) => { t.style.fontSize = px + 'px'; };
+    const fit = (floor, keep) => {
+      set(floor);
+      const base = keep ? m.getClientRects().length : Infinity;
+      let lo = floor, hi = 72, best = floor;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        set(mid);
+        if (m.offsetWidth <= aw + 0.5 && m.offsetHeight <= ah + 0.5 && m.getClientRects().length <= base) { best = mid; lo = mid + 1; } else hi = mid - 1;
+      }
+      set(best);
+    };
+    t.style.wordBreak = 'keep-all';
+    t.style.letterSpacing = t.style.transform = '';
+    fit(16, true);
+    if (m.offsetWidth > aw + 0.5) { t.style.wordBreak = 'break-all'; fit(16, true); }
+    if (m.offsetHeight - ah > 4 || m.offsetWidth - aw > 4) fit(10, false);
+    const n = Math.max(0, ...m.textContent.split('\n').map((ln) => tcClusters(ln).length)), slack = aw - m.offsetWidth;
+    if (n > 1 && slack > 1) { // 남는 폭만큼 자간을 벌려 칸을 채움
+      const sp = slack / n;
+      t.style.letterSpacing = 'calc(-0.045em + ' + sp.toFixed(2) + 'px)';
+      t.style.transform = 'translate(' + (sp / 2).toFixed(2) + 'px, -0.05em)';
+    }
+    box.dataset.fit = t.style.fontSize;
+    return true;
+  };
+  const tcObs = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => { for (const e of es) if (tcFit(e.target)) tcObs.unobserve(e.target); }) : null;
+  const txtconBox = (n) => {
+    const hex = (node, pre) => { const m = node && new RegExp('(?:^|\\s)' + pre + '_([0-9a-f]{6})(?:\\s|$)', 'i').exec(node.getAttribute('class') || ''); return m ? m[1].toLowerCase() : ''; };
+    const p = n.querySelector('.txtcon_txt');
+    const bg = hex(n, 'cbg') || '3b4890', fg = hex(p, 'ctxt') || 'ffffff'; // 색을 못 읽으면 디시 기본색
+    const src = (p || n).cloneNode(true);
+    src.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+    const text = tcWrap(src.textContent.replace(/^\s+|\s+$/g, ''));
+    if (!text) return document.createTextNode('[글자콘]');
+    const box = el('span', 'dcp-tc'), t = el('span', 'dcp-tct'), m = el('span', null, text);
+    box.style.backgroundColor = '#' + bg;
+    t.style.color = '#' + fg;
+    if (bg === fg) t.style.textShadow = '0 0 4px ' + (fg === 'ffffff' ? 'rgba(51, 51, 51, .6)' : 'rgba(255, 255, 255, .6)'); // 같은 색끼리는 디시처럼 그림자로 구분
+    box.title = '글자콘';
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', '글자콘: ' + text.replace(/\n/g, ' '));
+    t.append(m);
+    box.append(t);
+    if (tcObs) tcObs.observe(box);
+    return box;
+  };
+
   function memoInto(target, memo) {
     const doc = new DOMParser().parseFromString('<div>' + memo + '</div>', 'text/html');
-    const walk = (node) => {
-      for (const n of node.childNodes) {
-        if (n.nodeType === 3) { target.append(n.nodeValue); continue; }
-        if (n.nodeType !== 1) continue;
-        const tag = n.tagName;
-        if (tag === 'SCRIPT' || tag === 'STYLE') continue;
-        if (tag === 'BR') { target.append(document.createElement('br')); continue; }
-        if (tag === 'IMG' || tag === 'VIDEO') {
-          const m = n.outerHTML.match(/(?:https?:)?\/\/(?:[a-z0-9-]+\.)*dcinside\.(?:com|co\.kr)\/dccon\.php\?no=[0-9a-zA-Z]+/i);
-          const src = m ? m[0] : (tag === 'IMG' ? n.getAttribute('src') || '' : '');
-          if (DC_HOST.test(src)) {
-            const img = el('img', 'dcp-con') /* 'con' 은 디시 모양 규칙과 이름이 겹쳐서 그림이 찌그러졌음 */;
-            img.src = httpsOf(src);
-            img.alt = '디시콘';
-            img.loading = 'lazy';
-            img.referrerPolicy = 'no-referrer-when-downgrade';
-            img.addEventListener('error', () => img.replaceWith('[디시콘]'));
-            target.append(img);
-          } else target.append('[그림]');
-          continue;
-        }
-        if (tag === 'IFRAME' || tag === 'AUDIO') { target.append('[음성 댓글]'); continue; }
-        walk(n);
+    const put = (n, into) => {
+      if (n.nodeType === 3) { into.append(n.nodeValue); return; }
+      if (n.nodeType !== 1) return;
+      const tag = n.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE') return;
+      if (tag === 'BR') { into.append(document.createElement('br')); return; }
+      if (n.classList.contains('coment_dccon_txt')) { into.append(txtconBox(n)); return; }
+      if (tag === 'IMG' || tag === 'VIDEO') {
+        const m = n.outerHTML.match(/(?:https?:)?\/\/(?:[a-z0-9-]+\.)*dcinside\.(?:com|co\.kr)\/dccon\.php\?no=[0-9a-zA-Z]+/i);
+        const src = m ? m[0] : (tag === 'IMG' ? n.getAttribute('src') || '' : '');
+        if (DC_HOST.test(src)) {
+          const img = el('img', 'dcp-con') /* 'con' 은 디시 모양 규칙과 이름이 겹쳐서 그림이 찌그러졌음 */;
+          img.src = httpsOf(src);
+          img.alt = '디시콘';
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer-when-downgrade';
+          img.addEventListener('error', () => img.replaceWith('[디시콘]'));
+          into.append(img);
+        } else into.append('[그림]');
+        return;
       }
+      if (tag === 'IFRAME' || tag === 'AUDIO') { into.append('[음성 댓글]'); return; }
+      for (const k of n.childNodes) put(k, into);
     };
-    walk(doc.body);
+    // 더블콘: 칸이 딱 둘(글자콘 + 디시콘 · 글자콘 + 글자콘)이고 다른 글자가 없으면 한 덩어리로 붙임 (디시 comment.js 의 txtcon_double_html 과 같은 조건)
+    const top = doc.body.firstElementChild, kids = top ? [...top.children] : [];
+    if (kids.length === 2 && kids.some((k) => k.matches('.coment_dccon_txt')) && kids.every((k) => k.matches('.coment_dccon_txt, .written_dccon'))
+      && ![...top.childNodes].some((k) => k.nodeType === 3 && k.nodeValue.trim())) {
+      const pair = el('span', 'dcp-tc2');
+      for (const k of kids) { const item = el('span', 'dcp-tci'); put(k, item); pair.append(item); }
+      target.append(pair);
+      return;
+    }
+    for (const k of doc.body.childNodes) put(k, target);
   }
 
   const today = (() => { const d = new Date(); return String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0'); })();
@@ -623,6 +787,7 @@
     .who .tm { margin-left: auto; font-variant-numeric: tabular-nums; }
     .tx { word-break: break-all; white-space: pre-wrap; font-weight: 500; }
     .tx img.dcp-con { display: block; height: 76px; width: auto; margin: 3px 0 1px; border-radius: 6px; }
+    ${TC_CSS}
     .msg { padding: 22px 16px; text-align: center; color: var(--sub); }
     .post { padding: 13px 16px 14px; border-bottom: 7px solid var(--soft); line-height: 1.7; word-break: break-all; font-weight: 500; }
     .post div { min-height: .5em; }
@@ -820,7 +985,7 @@
   function applyLook() {
     if (!/^#[0-9a-f]{6}$/i.test(S.accent || '')) S.accent = DEF.accent;
     if (!SKIN_AC[S.skin]) S.skin = DEF.skin;
-    wrap.className = 'w k-' + S.skin + (S.dark ? ' dark' : '') + (S.size === 's' ? ' s' : S.size === 'l' ? ' l' : '') + (appEl ? ' in-app' + (S.rail ? '' : ' slim') + (S.liveOn ? ' livew' + (S.liveSide === 'left' ? ' lside' : '') : '') : '');
+    wrap.className = 'w k-' + S.skin + (S.dark ? ' dark' : '') + (S.size === 's' ? ' s' : S.size === 'l' ? ' l' : '') + (appEl ? ' in-app' + (railSlim() ? ' slim' : '') + (S.liveOn ? ' livew' + (S.liveSide === 'left' ? ' lside' : '') : '') : '');
     wrap.style.setProperty('--ac', S.accent);
     wrap.style.setProperty('--on', textOn(S.accent));
     const de = document.documentElement, on = textOn(S.accent);
@@ -1392,7 +1557,7 @@
   const svgEl = (name, cls) => { const s = el('span', 'ic' + (cls ? ' ' + cls : '')); s.innerHTML = IC[name]; return s; };
   const RAIL_COLORS = ['#5865f2', '#eb459e', '#23a55a', '#f0b232', '#00a8fc', '#f23f43', '#9b84ee', '#3ba55d'];
   const hueOf = (t) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
-  let appEl = null, appSel = null, appNoticeOpen = false;
+  let appEl = null, appSel = null, appNoticeOpen = false, railWatch = false, meNow = '';
   const knownNos = new Set(); // 목록에 한 번이라도 그린 글 번호
   // 걸러 보기: 고른 말머리(탭)의 글만 · 짤 있는 글만. 갤러리마다 이 브라우저에 기억해 둠.
   const FLT_KEY = 'dcp-flt-' + GALL;
@@ -1770,6 +1935,14 @@
     .app .cm .n em { font-style: normal; padding: 0 6px; border-radius: 6px; background: var(--a); color: #fff; font-size: 11px; font-weight: 700; line-height: 1.6; }
     .app .cm .x { margin-top: 1px; font-size: 14.5px; line-height: 1.55; color: var(--f3); word-break: break-all; white-space: pre-wrap; }
     .app .cm .x img { display: block; height: 96px; width: auto; border-radius: 8px; margin-top: 4px; }
+    ${TC_CSS}
+    .app .cm .x > .dcp-tc, .app .cm .x > .dcp-tc2 { margin-top: 5px; } /* 더블콘 안쪽 칸까지 밀리면 위쪽 둥근 모서리가 잘려 보임 */
+    /* 글 속 투표: 디시 투표 틀을 그대로 (디시 색 그대로 · 높이는 디시가 알려 주는 대로) */
+    .app .dcp-pollbox { max-width: 520px; margin: 10px 0; }
+    .app .dcp-pollbox iframe { display: block; width: 100%; min-height: 60px; border: 0; border-radius: 12px; background: #fff; }
+    .app .dcp-pollnote { margin-top: 6px; font-size: 12px; color: var(--d); }
+    .app .dcp-pollnote button { margin-left: 4px; padding: 0; color: var(--l); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+    .app .dcp-poll { color: var(--d); }
     .app .cm.rep { margin-left: 14px; padding-left: 14px; border-left: 2px solid var(--ln); }
     .app .dock { flex: none; margin: 8px 28px 18px; }
     .app .scroll .dock { margin: 14px 0 22px; }
@@ -1791,6 +1964,14 @@
     .app :is(.body, .pb) [data-al="center"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: auto; }
     .app :is(.body, .pb) [data-al="right"] :is(img, video, .dcp-vid) { margin-left: auto; margin-right: 0; }
     .app :is(.body, .pb) [data-bg-on] { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    /* 내 글 · 내 댓글 이름표 */
+    .app .mtag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 5px; background: rgba(35, 165, 90, .18); color: #43d383; font-size: 11.5px; font-weight: 700; line-height: 17px; vertical-align: 1px; white-space: nowrap; }
+    .app.light .mtag { color: #0f6b3c; }
+    .app .cm .n .mtag { margin-right: 0; }
+    /* 새로 달린 댓글: 4초쯤 옅은 색으로 */
+    .app .cm.cnew { border-radius: 6px; animation: dcp-cnew 4.4s ease-out; }
+    @keyframes dcp-cnew { 0%, 40% { background-color: var(--p1b); box-shadow: 0 0 0 6px var(--p1b); } 100% { background-color: transparent; box-shadow: 0 0 0 6px transparent; } }
+    @media (prefers-reduced-motion: reduce) { .app .cm.cnew { animation: none; background-color: var(--p1b); box-shadow: 0 0 0 6px var(--p1b); } }
     /* 고른 글 줄: 바탕이 밝아지므로 보조 글씨도 한 단계 진하게 */
     .app .r.on .m { color: var(--s); }
     /* 키보드로 옮겼을 때 어디에 있는지 (마우스로 누를 때는 안 보임) */
@@ -2056,6 +2237,7 @@
     t.append(el('span', 'ell', d.title));
     const m = el('div', 'm ell');
     if (d.head) m.append(el('span', 'tg' + (d.head === '일반' ? '' : ' sp'), d.head)); // 말머리(탭) — '일반'이 아닌 것은 색을 줘서 눈에 띄게
+    if (d.uid && d.uid === meNow) m.append(el('span', 'mtag', '내 글'));
     whoInto(m, d);
     m.append(' · ' + d.date + ' · 조회 ' + d.views);
     r.append(t, m);
@@ -2072,6 +2254,7 @@
 
   function renderList() {
     if (!appEl) return;
+    meNow = myUid(); // 로그인한 내 아이디 (내 글 표시용 · 로그인 안 했으면 빈 글자)
     const all = rows().filter((r) => !r.classList.contains('block-disable')).map(rowData).filter((d) => d.href && !dcBlocked({ text: d.title, nick: d.nick, ip: d.ip, uid: d.uid })); // 디시에서 차단해 둔 글쓴이 · 낱말의 글은 뺌
     const notices = all.filter((d) => d.notice), every = all.filter((d) => !d.notice), posts = fltOn() ? every.filter(passFlt) : every;
     const box = appEl.querySelector('.rows');
@@ -2268,6 +2451,7 @@
     if (cic) n.append(nickMark(cic));
     if (!c.user_id && c.ip) n.append(el('small', null, '(' + c.ip + ')'));
     if (op) n.append(el('em', null, '글쓴이'));
+    if (c.my_cmt === 'Y' || (!!c.user_id && c.user_id === myUid())) n.append(el('span', 'mtag', '내 댓글'));
     n.append(el('small', null, shortTime(c.reg_date)));
     if (/^\d+$/.test(String(c.no || '')) && c.no !== '0') { // 디시 댓글 번호가 있어야 답글 · 삭제를 걸 수 있음
       box.dataset.cno = String(c.no);
@@ -2298,7 +2482,9 @@
   }
 
   function openPost(no, auto) {
-    const row = rows().find((r) => r.dataset.no === no);
+    const row = rows().find((r) => r.dataset.no === no) || extraRows.get(no); // 목록에 없으면 알림 등으로 받아 둔 줄
+    let wantCno = focusCno; // 알림으로 온 댓글: 댓글을 그린 뒤 그 댓글로 내려가 잠깐 표시
+    focusCno = '';
     if (!row || !appEl) return;
     if (row.classList.contains('dcp-new')) { row.classList.remove('dcp-new'); countNew(); }
     const d = rowData(row), w = writerOf(row);
@@ -2362,13 +2548,19 @@
       mcBtn.classList.add('on');
     });
     bMng.hidden = mcBtn.hidden = true;
-    acts.append(bMod, bDel, bMng, bDc, reload, out, shut);
+    const cmtGap = () => ch.getBoundingClientRect().top - scroll.getBoundingClientRect().top; // 댓글 머리가 읽는 칸 위쪽에서 얼마나 떨어져 있는지
+    const bCm = tx('댓글로', '댓글이 시작하는 곳으로 가기 (거기 있을 때는 맨 위로)', () => {
+      const atCmt = cmtGap() <= 24 || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2 && scroll.scrollTop > 0; // 댓글에 와 있거나 더 내려갈 곳이 없으면
+      scroll.scrollTo({ top: atCmt ? 0 : scroll.scrollTop + cmtGap() - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+    acts.append(bCm, bMod, bDel, bMng, bDc, reload, out, shut);
     top.append(acts);
     const by = el('div', 'by');
     whoInto(by, d);
     const nb = by.querySelector('b');
     if (nb) { nb.classList.add('who'); nb.title = '이 글쓴이의 글 찾기 · 갤로그'; nb.addEventListener('click', () => userMenu(nb, { nick: d.nick, uid: w.uid, ip: d.ip })); }
     by.append(' · ' + (row.querySelector('.gall_date')?.getAttribute('title') || d.date) + ' · 조회 ' + d.views);
+    if (w.uid && w.uid === myUid()) by.prepend(el('span', 'mtag', '내 글'));
     rh.append(top, el('h2', null, d.title), by, mfr);
 
     const scroll = el('div', 'scroll'), body = el('div', 'body'), vote = el('div', 'vote'), vlyr = el('div', 'vlyr'), ch = el('div', 'ch'), cms = el('div', 'cms');
@@ -2394,6 +2586,7 @@
     vlyr.hidden = true;
     cms.append(el('div', 'msg', '댓글 불러오는 중'));
     scroll.append(body, vote, vlyr, ch, mcBox, cms);
+    scroll.addEventListener('scroll', () => { bCm.textContent = cmtGap() <= 24 || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2 && scroll.scrollTop > 0 ? '맨 위로' : '댓글로'; }, { passive: true });
 
     const dock = el('div', 'dock'), ph = el('button', 'write');
     ph.type = 'button';
@@ -2407,6 +2600,7 @@
     getPost(no, d.href).then((node) => {
       if (appSel !== no) return;
       body.replaceChildren(...clonePost(node, !auto, S.appLight ? 'light' : 'dark').childNodes); // 자동으로 연 글에서는 유튜브를 저절로 틀지 않음
+      mountPolls(body, () => openCompose(d.href, 'view', no));
       const mine = !!w.uid && w.uid === myUid(); // 내가 쓴 글일 때만 (비밀번호로 쓴 글은 [디시 화면]에서 수정 · 삭제)
       bMod.hidden = !(mine && node.dataset.mod);
       bDel.hidden = !(mine && node.dataset.del);
@@ -2493,6 +2687,7 @@
 
     let cPages = 1; // [댓글 더 보기]로 펼쳐 둔 쪽 수
     let shownIds = ''; // 지금 보여 주는 댓글 번호들 (디시 쓰기 칸 쪽 목록과 견줌)
+    let seenCmt = null; // 이 글에서 이미 보여 준 댓글 번호들 — 다시 받았을 때 여기 없는 것이 '새로 달린 댓글'
     const dcChanged = (sig) => { // 디시 쓰기 칸이 든 글 화면의 댓글 목록이 달라짐: 우리 목록과 같으면(그 화면이 처음 댓글을 불러온 것) 그대로, 다르면(방금 등록 · 삭제) 바로 다시 받음
       if (appSel !== no) return;
       const ids = String(sig || '').split('|')[0];
@@ -2508,7 +2703,15 @@
         setCh(Math.max(data.total, data.list.length));
         markRead(no, Math.max(data.total, data.list.length, cmtCount(row)));
         shownIds = [...new Set(data.list.map((c) => String(c.no)).filter((v) => /^\d+$/.test(v) && v !== '0'))].sort().join(',');
-        if (shown.length) cms.replaceChildren(...shown.map((c) => appComment(c, w)));
+        const nodes = shown.map((c) => appComment(c, w));
+        if (seenCmt) nodes.forEach((n, i) => { // 처음 연 때가 아니면: 전에 없던 댓글을 잠깐 표시
+          if (seenCmt.has(String(shown[i].no))) return;
+          n.classList.add('cnew');
+          setTimeout(() => n.classList.remove('cnew'), 4500);
+        });
+        seenCmt = seenCmt || new Set();
+        for (const c of data.list) seenCmt.add(String(c.no));
+        if (nodes.length) cms.replaceChildren(...nodes);
         else cms.replaceChildren(el('div', 'msg empty', '아직 댓글이 없어요'));
         const at = data.page || 1;
         if ((data.pages || 1) > at) { // 댓글이 여러 쪽이면 다음 쪽을 이어 붙임
@@ -2520,6 +2723,7 @@
             new Promise((ok, fail) => { queue.unshift({ no: 'c' + no + '-' + (at + 1), run: () => fetchComments(no, at + 1), ok, fail }); pump(); }).then((nx) => {
               const have = new Set(data.list.map((c) => String(c.no)));
               data.list.push(...nx.list.filter((c) => !have.has(String(c.no))));
+              if (seenCmt) for (const c of nx.list) seenCmt.add(String(c.no)); // 더 보기로 펼친 옛 댓글은 '새 댓글'이 아님
               data.page = at + 1;
               cPages = Math.max(cPages, data.page);
               draw(data);
@@ -2529,6 +2733,16 @@
           if (cPages > at) more.click(); // 댓글을 다시 받았을 때(새 댓글이 달려 저절로 고쳐질 때 등) 펼쳐 둔 쪽까지 다시 이어 붙임
         }
         if (fresh && dock.classList.contains('writing')) dock.scrollIntoView({ block: 'nearest' }); // 쓰는 중이면 방금 단 댓글 아래의 입력칸이 계속 보이게
+        if (wantCno) { // 알림으로 온 댓글: 뒤쪽에 있으면 [댓글 더 보기]로 펼쳐 가며 찾음 (12쪽까지)
+          const hit = cms.querySelector('.cm[data-cno="' + wantCno + '"]'), more = cms.querySelector('.cmore');
+          if (hit) {
+            wantCno = '';
+            hit.classList.add('cnew', 'cfoc');
+            setTimeout(() => hit.classList.remove('cnew', 'cfoc'), 4500);
+            requestAnimationFrame(() => hit.scrollIntoView({ block: 'center' }));
+          } else if (more && !more.disabled && at < 12) more.click();
+          else if (!more || at >= 12) wantCno = '';
+        }
       }, () => { if (appSel === no) cms.replaceChildren(el('div', 'msg', '댓글을 못 불러왔어요. 잠시 뒤에 위쪽 돌림 화살표를 눌러 보세요.')); });
     };
     loadComments(false);
@@ -2765,21 +2979,50 @@
   const alarmSeen = new Set();
   const alarmBoxes = new WeakSet();
   let alarmObs = null, alarmT = 0;
-  function openAlarm(href) { // [보기]: 지금 목록에 있는 글이면 읽기 창에, 아니면 디시 글 화면을 창 안에, 디시 밖 주소면 새 탭에
+  function openLoose(href, fc) { // 지금 목록에 없는 이 갤러리 글을 읽기 창에: 그 글 화면을 한 번 받아 줄을 만들어서 엶. 못 받으면(지워진 글 등) 디시 글 화면을 창 안에 띄움
+    let u = null;
+    try { u = new URL(href, location.href); } catch (e) { return; }
+    const no = u.searchParams.get('no') || '';
+    const clean = u.origin + u.pathname + '?id=' + encodeURIComponent(GALL) + '&no=' + encodeURIComponent(no);
+    const wait = el('div', 'toast', '글 불러오는 중');
+    wrap.append(wait);
+    setTimeout(() => wait.remove(), 1500);
+    new Promise((ok, fail) => { queue.unshift({ no: 'v' + no, run: () => fetchView(clean), ok, fail }); pump(); }).then((doc) => {
+      const row = rowFromView(doc, no, clean);
+      if (!row) throw new Error('no head');
+      extraRows.set(no, row);
+      if (extraRows.size > 30) extraRows.delete(extraRows.keys().next().value);
+      try { postCache.set(no, { at: Date.now(), node: postFromDoc(doc) }); } catch (e) { postCache.delete(no); } // 본문도 같이 받아 둠 (한 번만 받게)
+      cache.delete(no);
+      focusCno = fc || '';
+      openPost(no);
+    }).catch(() => openCompose(u.href, 'view', ''));
+  }
+  function openAlarm(href) { // [보기]: 이 갤러리 글이면 읽기 창에(목록에 없으면 그 글을 받아서) · 다른 갤러리 글이면 그 갤러리의 새 화면으로 가서 · 디시 밖 주소면 새 탭에
     let u = null;
     try { u = new URL(href, location.href); } catch (e) { return; }
     if (u.origin !== location.origin && !(u.protocol === 'https:' && DC_HOST.test(u.href))) return;
-    const no = u.searchParams.get('no') || '';
+    const no = u.searchParams.get('no') || '', id = u.searchParams.get('id') || '', fc0 = u.searchParams.get('fcno') || '', fc = /^\d{1,14}$/.test(fc0) ? fc0 : '';
     if (u.origin === location.origin && /\/board\/view/.test(u.pathname)) {
-      if (u.searchParams.get('id') === GALL && rows().some((r) => r.dataset.no === no)) { cache.delete(no); openPost(no); }
-      else openCompose(u.href, 'view', '');
+      if (!/^\d{1,12}$/.test(no) || !/^[\w-]{1,60}$/.test(id)) { openCompose(u.href, 'view', ''); return; }
+      if (id !== GALL) { location.assign(u.origin + u.pathname.replace(/\/board\/view\/?$/, '/board/lists/') + '?id=' + encodeURIComponent(id) + '#dcp-open=' + no + (fc ? '&fc=' + fc : '')); return; }
+      if (rows().some((r) => r.dataset.no === no)) { cache.delete(no); focusCno = fc; openPost(no); }
+      else openLoose(u.href, fc);
     } else window.open(u.href, '_blank', 'noopener');
+  }
+  function openFromHash() { // 다른 갤러리의 알림 [보기]로 넘어왔을 때: 주소 끝에 적어 둔 글(#dcp-open=번호&fc=댓글번호)을 엶
+    const m = /^#dcp-open=(\d{1,12})(?:&fc=(\d{1,14}))?$/.exec(location.hash || '');
+    if (!m) return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 주소만 못 지움 */ }
+    if (rows().some((r) => r.dataset.no === m[1])) { focusCno = m[2] || ''; openPost(m[1]); }
+    else openLoose(location.origin + location.pathname.replace(/\/lists\/?$/, '/view/') + '?id=' + encodeURIComponent(GALL) + '&no=' + m[1], m[2] || '');
   }
   const memoText = (memo) => { // 댓글 내용(디시가 준 글자)을 한 줄 글자로: 디시콘 · 그림 · 음성은 글자로 바꿈
     const d = new DOMParser().parseFromString('<div>' + String(memo || '') + '</div>', 'text/html');
     d.querySelectorAll('script, style').forEach((n) => n.remove());
     d.querySelectorAll('img, video').forEach((n) => n.replaceWith(/dccon/i.test(n.outerHTML) ? '[디시콘]' : '[그림]'));
     d.querySelectorAll('iframe, audio').forEach((n) => n.replaceWith('[음성 댓글]'));
+    d.querySelectorAll('.coment_dccon_txt').forEach((n) => n.prepend('[글자콘] '));
     d.querySelectorAll('br').forEach((n) => n.replaceWith(' '));
     return d.body.textContent.replace(/\s+/g, ' ').trim();
   };
@@ -3067,7 +3310,7 @@
     fold.type = 'button';
     fold.title = '왼쪽 칸 접기 · 펴기';
     fold.append(svgEl('fold'));
-    fold.addEventListener('click', () => change('rail', !S.rail));
+    fold.addEventListener('click', () => { if (innerWidth < NARROW_W) { railNarrowOpen = !railNarrowOpen; applyLook(); } else change('rail', !S.rail); }); // 좁은 창에서는 이번만 펼치고 접음 (설정은 그대로)
     brand.append(home, fold);
     const gfind = el('label', 'gfind'), gq = el('input');
     let railQ = ''; // 갤러리 검색 칸에 적은 말
@@ -3077,7 +3320,7 @@
     gq.autocomplete = 'off';
     gfind.title = '갤러리 검색';
     gfind.append(svgEl('search'), gq);
-    gfind.addEventListener('click', (e) => { if (!S.rail) { e.preventDefault(); openCmdk(); } }); // 접어 둔 칸에서는 빠른 이동 창으로
+    gfind.addEventListener('click', (e) => { if (railSlim()) { e.preventDefault(); openCmdk(); } }); // 접어 둔 칸에서는 빠른 이동 창으로
     gq.addEventListener('input', () => { railQ = gq.value; fillRail(); });
     gq.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && gq.value) { e.stopPropagation(); gq.value = railQ = ''; fillRail(); return; }
@@ -3440,6 +3683,11 @@
     nameIcons();
     root0._edge();
     addEventListener('resize', root0._edge);
+    if (!railWatch) { // 창 폭이 기준을 넘나들 때 왼쪽 칸을 접거나 폄
+      railWatch = true;
+      let wasNarrow = innerWidth < NARROW_W;
+      addEventListener('resize', () => { const now = innerWidth < NARROW_W; if (now !== wasNarrow) { wasNarrow = now; railNarrowOpen = false; if (appEl) applyLook(); } });
+    }
     const again = () => { if (appEl === root0) root0._fillRail(); };
     if (document.readyState !== 'complete') addEventListener('load', () => { again(); setTimeout(again, 1500); }, { once: true });
     else setTimeout(again, 1500);
@@ -3469,6 +3717,7 @@
         wrap.append(t);
         setTimeout(() => t.remove(), 6000);
       }
+      if (appEl) openFromHash();
     } else if (!want && appEl) dropApp();
     else if (appEl) renderList();
     document.documentElement.classList.toggle('dcp-app', !!appEl); // 이 표시가 붙어야 디시 화면이 가려짐
