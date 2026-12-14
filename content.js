@@ -1888,7 +1888,22 @@
     .app .cfr .cask { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--b1); font-size: 13.5px; color: var(--f2); }
     .app .cfr .cask button { height: 28px; padding: 0 12px; border-radius: 8px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 700; }
     .app .cfr .cask .yes { margin-left: auto; background: var(--hot); color: #fff; }
-    .app .alarms { position: absolute; left: calc(var(--rail, 236px) + 12px); bottom: 14px; z-index: 4; display: flex; flex-direction: column; gap: 8px; width: min(400px, 80vw); }
+    .app .alarms { position: absolute; left: calc(var(--rail, 236px) + 12px); bottom: 14px; z-index: 4; display: flex; flex-direction: column; gap: 7px; width: min(400px, 80vw); }
+    .app .alist { display: flex; flex-direction: column; gap: 8px; }
+    /* 알림 묶음: 둘 이상이면 가장 새 것 한 장만 보이고, 뒤에 겹쳐 있는 모양 + '알림 N개' 머리 */
+    .app .ahead { align-self: flex-start; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 12px; border-radius: 15px; background: var(--b0);
+                  box-shadow: 0 8px 24px rgba(0, 0, 0, .4), 0 0 0 1px var(--ln); font-size: 12.5px; font-weight: 700; color: var(--s); }
+    .app .ahead[hidden] { display: none; }
+    .app .ahead span { margin-right: 6px; }
+    .app .ahead b { color: var(--f0); }
+    .app .ahead button { height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 700; color: var(--s); }
+    .app .ahead button:hover { background: var(--b3); color: var(--f0); }
+    .app .alarms.grp:not(.open) .alist { gap: 0; }
+    .app .alarms.grp:not(.open) .alm:not(:last-child) { display: none; }
+    .app .alarms.grp:not(.open) .alist::before { content: ''; order: -1; height: 7px; margin: 0 16px -1px; border-radius: 10px 10px 0 0; background: var(--b1); box-shadow: 0 0 0 1px var(--ln); }
+    .app .alarms.grp.many:not(.open) .alist::after { content: ''; order: -2; height: 6px; margin: 0 30px -1px; border-radius: 9px 9px 0 0; background: var(--b3); box-shadow: 0 0 0 1px var(--ln); }
+    .app .alarms.open .alist { max-height: min(60vh, 520px); margin: -2px; padding: 2px; overflow-y: auto; scrollbar-width: thin; border-radius: 13px; }
+    .app .alarms.open .alm { flex: none; box-shadow: 0 0 0 1px var(--ln); }
     .app.live .alarms { left: 14px; }
     .app.live.lside .alarms { left: auto; right: 14px; }
     .app .alm { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border-radius: 12px; background: var(--b0); box-shadow: 0 12px 32px rgba(0, 0, 0, .45), 0 0 0 1px var(--ln); animation: dcp-in .25s ease-out; }
@@ -3063,14 +3078,59 @@
       return dcBlocked({ text, nick: c.name, ip: c.ip, uid: c.user_id }) ? '' : text; // 디시에서 차단해 둔 사람 · 낱말이면 보여 주지 않음
     } catch (e) { return ''; }
   }
-  function showAlarm(text, href, li) {
+  const ALARM_KEEP = 60; // 알림이 떠 있는 시간(초). 지나면 새 화면에서만 사라짐 — 디시 알림 목록에서는 지우지 않음. 마우스를 올려 두거나 펼쳐 둔 동안은 멈춤
+  const ALARM_MAX = 20;  // 모아 두는 알림 수 (넘으면 오래된 것부터 뺌)
+  function alarmLayout() { // 알림이 둘 이상이면 한 묶음으로: 가장 새 것 한 장 + '알림 N개' 머리(눌러서 펼침)
+    const stack = appEl && appEl.querySelector('.alarms');
+    if (!stack) return;
+    const n = stack.querySelectorAll('.alm').length;
+    if (!n) { stack.remove(); return; }
+    if (n < 2) stack.classList.remove('open');
+    const open = stack.classList.contains('open'), head = stack.querySelector('.ahead'), tg = head.querySelector('.tg');
+    stack.classList.toggle('grp', n > 1);
+    stack.classList.toggle('many', n > 2);
+    head.hidden = n < 2;
+    head.querySelector('b').textContent = String(n);
+    tg.textContent = open ? '접기' : '모두 보기';
+    tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) { const list = stack.querySelector('.alist'); list.scrollTop = list.scrollHeight; } // 가장 새 것(맨 아래)이 보이게
+  }
+  function alarmStack() {
     let stack = appEl.querySelector('.alarms');
-    if (!stack) { stack = el('div', 'alarms'); appEl.append(stack); }
+    if (stack) return stack;
+    stack = el('div', 'alarms');
+    const head = el('div', 'ahead'), lab = el('span'), tg = el('button', 'tg', '모두 보기'), all = el('button', 'all', '모두 닫기');
+    tg.type = all.type = 'button';
+    all.title = '알림을 모두 닫기 (디시 알림 목록에서도 지워요)';
+    lab.append('알림 ', el('b', null, '0'), '개');
+    head.hidden = true;
+    head.append(lab, tg, all);
+    tg.addEventListener('click', () => { stack.classList.toggle('open'); alarmLayout(); });
+    all.addEventListener('click', () => { for (const b of [...stack.querySelectorAll('.alm')]) if (b._dismiss) b._dismiss(); });
+    stack.append(head, el('div', 'alist'));
+    appEl.append(stack);
+    const id = setInterval(() => { // 1초마다 남은 시간을 줄임
+      if (!stack.isConnected) { clearInterval(id); return; }
+      if (stack.classList.contains('open') || stack.matches(':hover')) return; // 보고 있는 동안은 멈춤
+      let gone = false;
+      for (const b of [...stack.querySelectorAll('.alm')]) {
+        const left = (parseInt(b.dataset.left, 10) || 0) - 1;
+        b.dataset.left = String(left);
+        if (left <= 0) { b.remove(); gone = true; } // 우리 화면에서만 치움 (읽은 것으로 치지 않음)
+      }
+      if (gone) alarmLayout();
+    }, 1000);
+    return stack;
+  }
+  function showAlarm(text, href, li) {
+    const stack = alarmStack(), list = stack.querySelector('.alist');
     const box = el('div', 'alm'), go = el('button', 'go', '보기'), x = el('button', 'x');
     go.type = x.type = 'button';
     x.title = '알림 닫기';
     x.append(svgEl('x'));
-    const dismiss = () => { box.remove(); try { li.querySelector('.removeAlarm')?.click(); } catch (e) { /* 디시 쪽 줄이 이미 없어졌으면 넘어감 */ } }; // 디시 알림 목록에서도 지움
+    const dismiss = () => { box.remove(); try { li.querySelector('.removeAlarm')?.click(); } catch (e) { /* 디시 쪽 줄이 이미 없어졌으면 넘어감 */ } alarmLayout(); }; // 디시 알림 목록에서도 지움
+    box._dismiss = dismiss;
+    box.dataset.left = String(ALARM_KEEP);
     go.addEventListener('click', () => { dismiss(); openAlarm(href); });
     x.addEventListener('click', dismiss);
     const col = el('div', 'acol');
@@ -3078,8 +3138,9 @@
     box.append(el('i'), col);
     if (href) box.append(go);
     box.append(x);
-    stack.append(box);
-    while (stack.children.length > 4) stack.firstElementChild.remove(); // 한꺼번에 많이 오면 최근 4개만
+    list.append(box);
+    while (list.children.length > ALARM_MAX) list.firstElementChild.remove(); // 너무 많이 쌓이면 오래된 것부터 뺌
+    alarmLayout();
     // 댓글 알림이면 그 댓글이 무슨 내용인지 미리 보여 줌 (알림 주소에 적힌 댓글 번호로 그 글의 댓글을 한 번 받아 옴 — 다른 댓글 받기와 같은 줄에 서서 차례로)
     const want = alarmTarget(href);
     if (want) new Promise((ok, fail) => { queue.push({ no: 'a' + want.no + '-' + want.fc, run: () => fetchAlarmComment(want), ok, fail }); pump(); }).then((t) => {
