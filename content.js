@@ -36,7 +36,7 @@
   // ---------------------------------------------------------------- 설정
   const DEF = { preview: 'hover', lines: 3, auto: true, sec: 10, dark: false, size: 'm', accent: '#5b6cff', skin: 'soft', sync: false,
                 body: true, write: true, cmtColor: true, newMark: true, page: false, wide: false, heat: true, intro: false, noad: false, app: true, rail: true, peek: true,
-                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true, writeSkin: true, cmtSort: 'D', wrAuto: true };
+                appLight: false, peekSec: 10, liveCmt: true, seen: true, pulse: true, freshMark: true, gifPlay: true, vidAuto: true, keys: true, liveOn: false, liveUrl: '', liveSide: 'right', dockFlow: true, follow: false, followSec: 10, alarm: true, followVid: true, writeDark: true, writeSkin: true, listW: 0, liveListW: 0, liveReadW: 0, cmtSort: 'D', wrAuto: true };
   const SKIN_AC = { soft: '#5b6cff', dc: '#3b4890', talk: '#fee500', win: '#000080' }; // 모양을 바꾸면 그 모양의 기본 색으로
   const S = { ...DEF };
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
@@ -998,6 +998,16 @@
   root.addEventListener('error', picError, true);
   const wrap = $('.w'), pill = $('.pill'), card = $('.card'), panel = $('.panel');
 
+  function applyWidths() { // 끌어서 정한 칸 폭을 적용 (0 = 처음 폭). 다른 칸이 너무 좁아지지 않게 창 폭에 맞춰 한도를 둠
+    if (!appEl) return;
+    const vw = innerWidth, rail = railSlim() ? 60 : 236;
+    const put = (name, v) => { if (v > 0) appEl.style.setProperty(name, Math.round(v) + 'px'); else appEl.style.removeProperty(name); };
+    put('--listw', S.listW > 0 ? Math.max(300, Math.min(S.listW, vw - rail - 380)) : 0);                 // 보통 화면의 글 목록 (읽는 칸을 380 은 남김)
+    const ll = S.liveListW > 0 ? Math.max(240, Math.min(S.liveListW, vw - 380)) : 0;                     // 영상중계의 글 목록 (영상 칸을 380 은 남김)
+    put('--llw', ll);
+    const llNow = ll || Math.max(330, Math.min(400, vw * 0.23));
+    put('--lrw', S.liveReadW > 0 ? Math.max(300, Math.min(S.liveReadW, vw - llNow - 300)) : 0);           // 영상중계의 읽는 칸 (영상 칸을 300 은 남김)
+  }
   function applyLook() {
     if (!/^#[0-9a-f]{6}$/i.test(S.accent || '')) S.accent = DEF.accent;
     if (!SKIN_AC[S.skin]) S.skin = DEF.skin;
@@ -1518,7 +1528,7 @@
     }
     // 너무 길어지면 아래쪽부터 덜어 냄
     const all = rows().filter(isNormal);
-    for (const r of all.slice(MAX_ROWS)) { removeInline(r); cache.delete(r.dataset.no); r.remove(); }
+    for (const r of all.slice(MAX_ROWS + moreRows)) { removeInline(r); cache.delete(r.dataset.no); r.remove(); } // 이어 불러온 글만큼은 더 쌓아 둠
     markRows();
     if (adds.length) countNew();
     if (appEl) {
@@ -1607,7 +1617,7 @@
     .w.in-app.slim { --rail: 60px; }
     .w.in-app .panel { right: auto; left: calc(var(--rail) + 10px); bottom: 14px; max-height: calc(100vh - 28px); }
     .w.in-app .toast { right: auto; left: calc(var(--rail) + 10px); bottom: 14px; }
-    .app { position: fixed; inset: 0; z-index: 2147482000; display: grid; grid-template-columns: var(--rail, 236px) clamp(390px, 31.4vw, 520px) minmax(0, 1fr);
+    .app { position: fixed; inset: 0; z-index: 2147482000; display: grid; grid-template-columns: var(--rail, 236px) var(--listw, clamp(390px, 31.4vw, 520px)) minmax(0, 1fr);
            background: var(--b2); color: var(--f1); font-family: "DCP Pretendard", "Malgun Gothic", sans-serif; font-size: 14px; line-height: 1.45; letter-spacing: -.012em;
            -webkit-font-smoothing: antialiased; --a: #5865f2; --s: #b5bac1; --d: #949ba4; --hot: #f23f43; --warm: #f0b232;
            --b0: #1e1f22; --b1: #2b2d31; --b2: #313338; --b3: #383a40; --b4: #404249; --b5: #35373c; --ln: #3a3c43; --ln2: #26282c;
@@ -1796,13 +1806,32 @@
     .app .lh h1 .livebtn .ic { width: 17px; height: 17px; }
     .app.light .lh h1 .livebtn { background: rgba(35, 165, 90, .15); color: #17804a; }
     .app.light .lh h1 .livebtn:hover { background: #23a55a; color: #fff; }
-    .app.live { grid-template-columns: minmax(0, 1fr) auto clamp(330px, 23vw, 400px); }
+    .app.live { grid-template-columns: minmax(0, 1fr) auto var(--llw, clamp(330px, 23vw, 400px)); }
     .app.live .rail { display: none; }
     .app.live .stage { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--b0); }
-    .app.live .read { grid-column: 2; display: none; width: clamp(380px, 28vw, 500px); background: var(--b2); }
+    .app.live .read { grid-column: 2; display: none; width: var(--lrw, clamp(380px, 28vw, 500px)); background: var(--b2); }
     .app.live.reading .read { display: flex; }
     .app.live .list { grid-column: 3; }
-    .app.live.lside { grid-template-columns: clamp(330px, 23vw, 400px) auto minmax(0, 1fr); }
+    .app.live.lside { grid-template-columns: var(--llw, clamp(330px, 23vw, 400px)) auto minmax(0, 1fr); }
+    /* 칸 폭 조절 손잡이: 칸 사이의 가는 세로 띠 (끌어서 조절 · 두 번 누르면 처음 폭). 보통 화면 = 글 목록 오른쪽 가장자리 · 영상중계 = 글 목록 · 읽는 칸의 영상 쪽 가장자리 */
+    .app .grip { position: relative; grid-row: 1; z-index: 3; width: 10px; cursor: col-resize; touch-action: none; outline: none; }
+    .app .grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 3px; border-radius: 2px; background: var(--a); opacity: 0; transition: opacity .12s; }
+    .app .grip:hover::after, .app .grip.on::after, .app .grip:focus-visible::after { opacity: .95; }
+    .app .grip.gl { grid-column: 2; justify-self: end; margin-right: -5px; }
+    .app .grip.gr { display: none; }
+    .app.live .grip.gl { grid-column: 3; justify-self: start; margin: 0 0 0 -5px; }
+    .app.live.reading .grip.gr { display: block; grid-column: 2; justify-self: start; margin-left: -5px; }
+    .app.live.lside .grip.gl { grid-column: 1; justify-self: end; margin: 0 -5px 0 0; }
+    .app.live.lside.reading .grip.gr { justify-self: end; margin: 0 -5px 0 0; }
+    .app:has(.compose) .grip { display: none; }
+    .app.gripping, .app.gripping * { cursor: col-resize !important; user-select: none; }
+    .app.gripping iframe { pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { .app .grip::after { transition: none; } }
+    /* 영상중계: 글 목록 맨 아래의 '이어 불러오기' 줄 */
+    .app .lmore { display: none; }
+    .app.live .lmore { display: block; width: 100%; margin: 6px 0 14px; height: 36px; border-radius: 8px; background: var(--b3); color: var(--s); font-size: 12.5px; font-weight: 700; text-align: center; }
+    .app.live .lmore:hover:not(:disabled) { background: var(--b4); color: var(--f0); }
+    .app.live .lmore:disabled { background: transparent; color: var(--d); cursor: default; }
     .app.live.lside .list { grid-column: 1; }
     .app.live.lside .stage { grid-column: 3; }
     .app.live .lh { padding-bottom: 14px; border-bottom: 1px solid var(--ln); }
@@ -2385,6 +2414,47 @@
     return r;
   }
 
+  // ── 영상중계 화면: 글 목록을 아래로 이어 불러오기. 끝까지 내리면(또는 맨 아래 줄을 누르면) 지금 주소의 다음 쪽을 받아 아래에 붙임 — 디시의 [다음 쪽]과 같은 요청 한 번씩.
+  const MORE_MAX = 20;                   // 이어 불러오는 쪽 수 한도
+  let moreAt = 0, moreRows = 0, moreBusy = false, moreEnd = false, moreKeep = false;
+  function drawMore() {
+    const b = appEl && appEl.querySelector('.lmore');
+    if (!b) return;
+    b.disabled = moreBusy || moreEnd || moreAt >= MORE_MAX;
+    b.textContent = moreBusy ? '불러오는 중' : moreEnd ? '더 불러올 글이 없어요' : moreAt >= MORE_MAX ? '여기까지 불러왔어요' : '이전 글 더 보기';
+  }
+  async function loadMore() {
+    if (moreBusy || moreEnd || !appEl || moreAt >= MORE_MAX) return;
+    moreBusy = true;
+    drawMore();
+    try {
+      const u = new URL(location.href), n = +(u.searchParams.get('page') || 1) + moreAt + 1;
+      u.searchParams.set('page', String(n));
+      const doc = await new Promise((ok, fail) => {
+        queue.push({ no: 'l' + n, ok, fail, run: async () => {
+          const r = await fetch(u.href, { credentials: 'same-origin', cache: 'no-store' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return new DOMParser().parseFromString(await r.text(), 'text/html');
+        } });
+        pump();
+      });
+      const cur = rows(), have = new Set(cur.map((r) => r.dataset.no)), normal = cur.filter(isNormal);
+      const tbody = (normal[0] || cur[0]).parentElement;
+      let added = 0;
+      for (const fr of doc.querySelectorAll(ROW)) {
+        if (!isNormal(fr) || have.has(fr.dataset.no)) continue; // 그 사이 새 글이 올라와 쪽이 밀렸으면 겹치는 글은 넘김
+        tbody.append(document.importNode(fr, true));
+        added++;
+      }
+      moreAt++;
+      moreRows += added;
+      if (!added) moreEnd = true;
+      markRows();
+      moreBusy = false;
+      moreKeep = true;
+      try { renderList(); } finally { moreKeep = false; }
+    } catch (e) { moreBusy = false; drawMore(); } // 못 받으면 그대로 두고, 다시 내리거나 누르면 또 해 봄
+  }
   function renderList() {
     if (!appEl) return;
     meNow = myUid(); // 로그인한 내 아이디 (내 글 표시용 · 로그인 안 했으면 빈 글자)
@@ -2446,13 +2516,18 @@
     num.addEventListener('change', () => { if (!num.value) return; const v = new URL(location.href); v.searchParams.set('list_num', num.value); v.searchParams.set('page', '1'); location.href = v.href; });
     pager.append(num);
     kids.push(pager);
+    const lm = el('button', 'lmore'); // 영상중계 화면에서만 보임 (그 화면에는 쪽 넘기기 줄이 없음)
+    lm.type = 'button';
+    lm.addEventListener('click', loadMore);
+    kids.push(lm);
     box.replaceChildren(...kids);
+    drawMore();
     const drawn = [...box.querySelectorAll('.r[data-no]')];
     if (knownNos.size) for (const n of drawn) if (!knownNos.has(n.dataset.no)) n.classList.add('in');
     for (const n of drawn) knownNos.add(n.dataset.no);
     for (const d of every) knownNos.add(d.no); // 걸러져 안 보이던 글이 나중에 보일 때 '새로 들어온 글'처럼 움직이지 않게
     drawFlt(every, posts.length);
-    box.scrollTop = keepTop > 0 ? keepTop + (box.scrollHeight - keepH) : 0; // 위에 새 글이 끼어도 보던 자리 그대로
+    box.scrollTop = moreKeep ? keepTop : keepTop > 0 ? keepTop + (box.scrollHeight - keepH) : 0; // 위에 새 글이 끼어도 보던 자리 그대로 (아래에 이어 붙인 때는 자리 그대로)
     // 실시간 줄: 이 쪽에 있는 글들의 올라온 시각으로 셈
     const pulse = appEl.querySelector('.pulse');
     const times = rows().filter((r) => r.dataset.type !== 'icon_notice').map((r) => Date.parse((r.querySelector('.gall_date')?.getAttribute('title') || '').replace(' ', 'T'))).filter((v) => !isNaN(v));
@@ -3802,6 +3877,9 @@
       chips.append(a);
     }
     const rowsBox = el('div', 'rows');
+    rowsBox.addEventListener('scroll', () => { // 영상중계 화면에서 거의 끝까지 내리면 다음 쪽을 이어 불러옴
+      if (appEl && appEl.classList.contains('live') && rowsBox.scrollTop + rowsBox.clientHeight >= rowsBox.scrollHeight - 500) loadMore();
+    }, { passive: true });
     rowsBox.addEventListener('click', (e) => {
       const r = e.target instanceof Element ? e.target.closest('.r') : null;
       if (!r) return;
@@ -3857,6 +3935,41 @@
       sb('end', 'x', '중계 끝내기', '영상중계 화면을 닫고 원래 3단 화면으로', () => change('liveOn', false)));
     stage.append(sbar, screen);
     root0.append(rail, list, read, stage);
+    const mkGrip = (cls, pane, keyOf, tip) => { // 칸 사이 손잡이: 끌면 그 칸의 폭이 바뀜 (손잡이가 칸의 왼쪽에 있으면 왼쪽으로 끌 때 넓어짐)
+      const g = el('div', 'grip ' + cls);
+      g.title = tip;
+      g.tabIndex = 0;
+      g.setAttribute('role', 'separator');
+      g.setAttribute('aria-orientation', 'vertical');
+      g.setAttribute('aria-label', tip);
+      const onLeft = () => { const p = pane.getBoundingClientRect(); return g.getBoundingClientRect().left < p.left + p.width / 2; };
+      const settle = (key) => { S[key] = Math.round(pane.getBoundingClientRect().width); save(); }; // 한도에 걸려 실제로 적용된 폭을 기억
+      g.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const key = keyOf(), w0 = pane.getBoundingClientRect().width, x0 = e.clientX, flip = onLeft();
+        g.classList.add('on');
+        root0.classList.add('gripping');
+        try { g.setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 끄는 동안은 틀이 마우스를 안 가져가게 해 둠 */ }
+        const move = (ev) => { S[key] = Math.max(1, Math.round(w0 + (flip ? x0 - ev.clientX : ev.clientX - x0))); applyWidths(); };
+        const up = () => { g.removeEventListener('pointermove', move); g.classList.remove('on'); root0.classList.remove('gripping'); settle(key); };
+        g.addEventListener('pointermove', move);
+        g.addEventListener('pointerup', up, { once: true });
+        g.addEventListener('pointercancel', up, { once: true });
+      });
+      g.addEventListener('dblclick', () => { S[keyOf()] = 0; applyWidths(); save(); });
+      g.addEventListener('keydown', (e) => { // 키보드: 좌우 화살표로 16px 씩
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const key = keyOf(), d = (e.key === 'ArrowRight' ? 16 : -16) * (onLeft() ? -1 : 1);
+        S[key] = Math.max(1, Math.round(pane.getBoundingClientRect().width + d));
+        applyWidths();
+        settle(key);
+      });
+      return g;
+    };
+    root0.append(mkGrip('gl', list, () => (root0.classList.contains('live') ? 'liveListW' : 'listW'), '끌어서 글 목록 폭 조절 (두 번 누르면 처음 폭)'),
+      mkGrip('gr', read, () => 'liveReadW', '끌어서 읽는 칸 폭 조절 (두 번 누르면 처음 폭)'));
     root0.addEventListener('mousedown', (e) => {
       if (!(e.target instanceof Element && e.target.closest('.me, .sbar'))) panel.classList.remove('show');
       if (fltOpen && !(e.target instanceof Element && e.target.closest('.fbar'))) { fltOpen = false; renderList(); } // 바깥을 누르면 고르는 창을 닫음
@@ -3866,6 +3979,7 @@
     root0._style = st;
     wrap.prepend(st, root0);
     appEl = root0;
+    applyWidths();
     closePost();
     renderList();
     syncLive();
@@ -3897,6 +4011,7 @@
     if (!railWatch) { // 창 폭이 기준을 넘나들 때 왼쪽 칸을 접거나 폄
       railWatch = true;
       let wasNarrow = innerWidth < NARROW_W;
+      addEventListener('resize', applyWidths); // 창이 좁아지면 끌어 둔 폭도 한도 안으로
       addEventListener('resize', () => { const now = innerWidth < NARROW_W; if (now !== wasNarrow) { wasNarrow = now; railNarrowOpen = false; if (appEl) applyLook(); } });
     }
     const again = () => { if (appEl === root0) root0._fillRail(); };
