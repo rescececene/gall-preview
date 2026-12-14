@@ -1071,7 +1071,7 @@
   function applyLook() {
     if (!/^#[0-9a-f]{6}$/i.test(S.accent || '')) S.accent = DEF.accent;
     if (!SKIN_AC[S.skin]) S.skin = DEF.skin;
-    wrap.className = 'w k-' + S.skin + (S.dark ? ' dark' : '') + (S.size === 's' ? ' s' : S.size === 'l' ? ' l' : '') + (appEl ? ' in-app' + (railSlim() ? ' slim' : '') + (S.liveOn ? ' livew' + (S.liveSide === 'left' ? ' lside' : '') : '') : '');
+    wrap.className = 'w k-' + S.skin + (S.dark ? ' dark' : '') + (S.size === 's' ? ' s' : S.size === 'l' ? ' l' : '') + (appEl ? ' in-app' + (S.appLight ? ' app-light' : '') + (railSlim() ? ' slim' : '') + (S.liveOn ? ' livew' + (S.liveSide === 'left' ? ' lside' : '') : '') : '');
     wrap.style.setProperty('--ac', S.accent);
     wrap.style.setProperty('--on', textOn(S.accent));
     const de = document.documentElement, on = textOn(S.accent);
@@ -1637,6 +1637,7 @@
     pic: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3.5 3 2.5-2 4 3.5"/></svg>',
     fold: '<svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5L12 5.5l6 6"/></svg>',
+    talk: '<svg viewBox="0 0 24 24"><path d="M5 6.5h14a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5h-6l-4 3v-3H5A1.5 1.5 0 013.5 16V8A1.5 1.5 0 015 6.5z"/></svg>',
     smile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 007 0"/><path d="M9 9.5v.5M15 9.5v.5"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8L12 3.8z"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.4"/></svg>',
@@ -1680,6 +1681,10 @@
     .w.in-app { --rail: 236px; }
     .w.in-app.slim { --rail: 60px; }
     .w.in-app .panel { right: auto; left: calc(var(--rail) + 10px); bottom: 14px; max-height: calc(100vh - 28px); }
+    /* 새 화면이 어두우면 설정 창도 어둡게 (전에는 늘 흰 창이라 어두운 화면에서 혼자 튀었음) */
+    .w.k-soft.in-app:not(.app-light) .panel { --bg: #2b2d31; --fg: #f2f3f5; --sub: #b5bac1; --line: #3f4147; --soft: #1e1f22; color: var(--fg); box-shadow: 0 18px 48px rgba(0, 0, 0, .5); scrollbar-color: #4e5058 transparent; }
+    .w.k-soft.in-app:not(.app-light) .panel .seg button.on { background: #404249; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+    .w.k-soft.in-app.app-light .panel { --bg: #ffffff; --fg: #111214; --sub: #5c5f66; --line: #e3e5e8; --soft: #f2f3f5; color: var(--fg); }
     .w.in-app .toast { right: auto; left: calc(var(--rail) + 10px); bottom: 14px; }
     .app { position: fixed; inset: 0; z-index: 2147482000; display: grid; grid-template-columns: var(--rail, 236px) var(--listw, clamp(390px, 31.4vw, 520px)) minmax(0, 1fr);
            background: var(--b2); color: var(--f1); font-family: "DCP Pretendard", "Malgun Gothic", sans-serif; font-size: 14px; line-height: 1.45; letter-spacing: -.012em;
@@ -1806,7 +1811,11 @@
     .app.no-fresh .r.fresh::before { display: none; }
     .app.no-fresh .r.fresh .t { color: var(--f2); font-weight: 600; }
     .app.no-pulse .pulse { display: none !important; }
+    .app .pulse[hidden] { display: none; }
+    .app .fbar .pulse { flex: 0 1 auto; min-width: 0; padding: 0 0 0 4px; white-space: nowrap; overflow: hidden; } /* 탭 필터 줄 안에 (한 줄 아낌) */
+    .app .fbar.on .pulse { display: none; } /* 걸러 보는 중에는 고른 탭 · 글 수가 그 자리에 */
     .app .r .cnt em { font-style: normal; margin-right: 5px; color: #fff; }
+    .app .r .cnt .ic { width: 12px; height: 12px; margin-right: 4px; opacity: .85; } /* 댓글 수라는 표시 (추천 수 ↑ 와 헷갈리지 않게) */
     .app .r .cnt.more { background: var(--a); color: #dfe2ff; }
     /* Ctrl+K 빠른 이동 창 */
     .app .cmdk { position: absolute; inset: 0; z-index: 5; display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; background: rgba(0, 0, 0, .55); }
@@ -1906,7 +1915,8 @@
     .app.live.lside .list { box-shadow: 1px 0 0 var(--ln2); }
     .app.live :is(.srch, .tabs, .chipwrap, .pager) { display: none; }
     .app.live .lh h1 .livebtn { display: none; }
-    .app.live .pulse { padding-top: 10px; }
+    .app.live .fbar { padding-top: 10px; }
+    .app.live .fbar .pulse { padding-top: 0; }
     .app.live .pulse kbd { display: none; }
     .app.live .rows { padding-top: 6px; }
     .app.live .rh { padding: 16px 20px 12px; }
@@ -1977,6 +1987,8 @@
     .app .peek .pb :is(img, video) { display: block; max-width: min(100%, 420px); max-height: 260px; width: auto; height: auto; margin: 6px 0; border-radius: 8px; }
     .app .peek .pb .dcp-more { color: var(--d); font-size: 13px; }
     .app .none { margin: auto; color: var(--d); font-size: 15px; text-align: center; line-height: 1.7; }
+    .app .none .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 18px 0 0; font-size: 12.5px; }
+    .app .none .keys kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; background: var(--b3); color: var(--s); font: inherit; font-weight: 700; text-align: center; }
     .app .rh { padding: 18px 28px 14px; border-bottom: 1px solid var(--ln2); }
     .app .rh .top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--d); font-size: 12.5px; font-weight: 600; } /* 좁으면 단추 줄(.x)이 아래로 내려감 — 넘쳐서 닫기 단추가 잘리지 않게 */
     .app .rh .top em { flex: none; white-space: nowrap; font-style: normal; padding: 2px 8px; border-radius: 6px; background: var(--b4); color: var(--s); }
@@ -2524,6 +2536,8 @@
     if (d.cmt) {
       const more = seenCnt != null && d.cmt > seenCnt ? d.cmt - seenCnt : 0;   // 읽은 뒤에 늘어난 댓글
       const c = el('div', 'cnt num' + (more ? ' more' : d.cmt >= 20 ? ' h3' : d.cmt >= 10 ? ' h2' : d.cmt >= 5 ? ' h1' : ''));
+      c.title = '댓글 ' + d.cmt + '개' + (more ? ' (읽은 뒤 ' + more + '개 늘었어요)' : '');
+      c.append(svgEl('talk'));
       if (more) c.append(el('em', null, '+' + more));
       c.append(String(d.cmt));
       r.append(c);
@@ -2593,7 +2607,7 @@
         const tt = el('div', 't');
         tt.append(el('span', 'ell', d.title));
         r.append(tt);
-        if (d.cmt) r.append(el('div', 'cnt num', String(d.cmt)));
+        if (d.cmt) { const nc = el('div', 'cnt num'); nc.title = '댓글 ' + d.cmt + '개'; nc.append(svgEl('talk'), String(d.cmt)); r.append(nc); }
         kids.push(r);
       }
     }
@@ -2666,12 +2680,13 @@
     drawFlt(every, posts.length);
     box.scrollTop = moreKeep ? keepTop : keepTop > 0 ? keepTop + (box.scrollHeight - keepH) : 0; // 위에 새 글이 끼어도 보던 자리 그대로 (아래에 이어 붙인 때는 자리 그대로)
     // 실시간 줄: 이 쪽에 있는 글들의 올라온 시각으로 셈
-    const pulse = appEl.querySelector('.pulse');
+    const pulse = appEl._pulse || appEl.querySelector('.pulse');
     const times = rows().filter((r) => r.dataset.type !== 'icon_notice').map((r) => Date.parse((r.querySelector('.gall_date')?.getAttribute('title') || '').replace(' ', 'T'))).filter((v) => !isNaN(v));
     if (pulse && times.length >= 2) {
       const min = Math.max(1, Math.round((Math.max(...times) - Math.min(...times)) / 60000));
       const span = min >= 120 ? Math.round(min / 60) + '시간' : min + '분';
-      pulse.replaceChildren(el('i'), '최근 ', el('b', null, span), ' 동안 글 ', el('b', null, times.length + '개'), el('kbd', null, 'Ctrl K'));
+      pulse.replaceChildren(el('i'), '최근 ', el('b', null, span), ' 동안 글 ', el('b', null, times.length + '개'));
+      pulse.title = '이 쪽에 있는 글들이 올라온 시간 폭';
       pulse.hidden = false;
     } else if (pulse) pulse.hidden = true;
     appStatus();
@@ -2749,7 +2764,7 @@
     fol.append(el('i'), S.follow ? '자동 열기 켬' : '자동 열기 끔');
     fol.title = S.follow ? '새 글이 오면 자동으로 여는 중 — 누르면 꺼요' : '누르면 새 글이 올 때 자동으로 열어요';
     fol.addEventListener('click', () => change('follow', !S.follow));
-    kids.splice(fltOpen ? kids.length - 1 : kids.length, 0, fol); // 고르는 창(.fpop)은 맨 끝에 둠
+    kids.splice(fltOpen ? kids.length - 1 : kids.length, 0, ...(appEl._pulse ? [appEl._pulse] : []), fol); // 실시간 줄 · 자동 열기 단추 순서로 · 고르는 창(.fpop)은 맨 끝에 둠
     bar.classList.toggle('on', fltOn());
     bar.replaceChildren(...kids);
   }
@@ -2826,6 +2841,9 @@
     appEl.querySelectorAll('.r.on').forEach((n) => n.classList.remove('on'));
     const none = el('div', 'none');
     none.append('왼쪽에서 글을 고르면', document.createElement('br'), '여기에 글과 댓글이 보여요');
+    const keys = el('p', 'keys');
+    for (const [k, t] of [['J', '다음 글'], ['K', '이전 글'], ['Esc', '닫기'], ['Ctrl K', '빠른 이동']]) { const it = el('span'); it.append(el('kbd', null, k), ' ' + t); keys.append(it); }
+    none.append(keys);
     appEl.querySelector('.read .main').replaceChildren(none);
   }
 
@@ -2843,7 +2861,7 @@
     markRead(no, d.cmt);
     appEl.querySelectorAll('.r').forEach((n) => {
       n.classList.toggle('on', n.dataset.no === no);
-      if (n.dataset.no === no) { n.classList.remove('fresh'); n.classList.add('seen'); const c = n.querySelector('.cnt'); if (c) { c.classList.remove('more'); c.textContent = String(d.cmt); } }
+      if (n.dataset.no === no) { n.classList.remove('fresh'); n.classList.add('seen'); const c = n.querySelector('.cnt'); if (c) { c.classList.remove('more'); c.replaceChildren(svgEl('talk'), String(d.cmt)); } }
     });
 
     const rh = el('div', 'rh'), top = el('div', 'top'), acts = el('div', 'x');
@@ -3571,6 +3589,7 @@
     if (!appEl) return;
     const chip = appEl.querySelector('.rh .fw');
     if (chip) {
+      chip.hidden = !S.follow; // 껐을 때는 글 목록 위 단추 하나로 충분 (같은 단추가 두 군데 보여 복잡했음) — 켰을 때는 '다음 글 몇 개' 진행을 알려 주는 자리라 보임
       chip.classList.toggle('off', !S.follow);
       chip.textContent = !S.follow ? '자동 열기 끔' : followQ.length ? (mediaBusy() ? `자동 열기 · 영상 끝나면 다음 글 ${followQ.length}개` : `자동 열기 · 다음 글 ${followQ.length}개`) : '자동 열기 켬';
       chip.title = S.follow ? '새 글이 오면 자동으로 여는 중 — 누르면 꺼요' : '누르면 새 글이 올 때 자동으로 열어요 (여러 개면 올라온 순서대로)';
@@ -4076,7 +4095,8 @@
     const pulse = el('div', 'pulse');
     pulse.hidden = true;
     const fbar = el('div', 'fbar');
-    list.append(lh, ...(chips.childNodes.length ? [chipwrap] : []), pulse, fbar, rowsBox);
+    list.append(lh, ...(chips.childNodes.length ? [chipwrap] : []), fbar, rowsBox); // 실시간 줄(pulse)은 탭 필터 줄(fbar) 안에 넣어 한 줄로 (drawFlt)
+    root0._pulse = pulse;
     root0._edge = edge;
 
     const read = el('section', 'read'), peek = el('div', 'peek');
